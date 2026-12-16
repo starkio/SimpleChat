@@ -67,6 +67,19 @@ jobs:
           candidate: ${{ inputs.candidate || false }}
       - run: python -m unittest discover -s scripts -p 'test_*.py' -v
       - run: ./gradlew test --no-daemon --stacktrace --console=plain
+      - name: Package shared Gradle dependencies
+        shell: bash
+        run: |
+          gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
+          tar --exclude='*.lock' --exclude='gc.properties' \
+            -C "$gradle_home/caches" -czf "$RUNNER_TEMP/gradle-dependencies.tar.gz" modules-2
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: gradle-dependencies
+          path: ${{ runner.temp }}/gradle-dependencies.tar.gz
+          if-no-files-found: error
+          retention-days: 5
+          compression-level: 0
       - if: always()
         uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
@@ -74,7 +87,7 @@ jobs:
           path: '**/build/test-results/**/*.xml'
 
   build:
-    needs: plan
+    needs: [plan, test]
     runs-on: ubuntu-latest
     timeout-minutes: ${{ matrix.minutes }}
     name: Build ${{ matrix.targets }}
@@ -90,10 +103,16 @@ jobs:
         with:
           target-java: ${{ matrix.jdk }}
           candidate: ${{ inputs.candidate || false }}
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: gradle-dependencies
+          path: ${{ runner.temp }}/simplechat-gradle-cache
       - name: Build each combination and check its release file
         env:
           TARGETS: ${{ matrix.targets }}
         run: |
+          export GRADLE_RO_DEP_CACHE="$RUNNER_TEMP/simplechat-gradle-cache"
+          tar -xzf "$GRADLE_RO_DEP_CACHE/gradle-dependencies.tar.gz" -C "$GRADLE_RO_DEP_CACHE"
           read -ra ids <<< "$TARGETS"
           python scripts/ci.py build "${ids[@]}"
       - name: Test combined LuckPerms and FTB Teams, then PB4 on Fabric 1.20.1
@@ -123,7 +142,7 @@ jobs:
 
   collect:
     needs: [plan, test, build]
-    if: always() && !cancelled() && needs.plan.result == 'success'
+    if: always() && !cancelled() && needs.plan.result == 'success' && needs.build.result != 'skipped'
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
