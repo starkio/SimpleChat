@@ -169,7 +169,7 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(hooks("1.21.1", "forge"), {"ForgeLuckPermsMixin"})
         self.assertIn("NeoLuckPermsTaskMixin", hooks("1.21.2", "neoforge"))
         self.assertFalse(hooks("1.21.4", "neoforge"))
-        for mc in ("1.21.10", "1.21.11", "26.1", "26.1.1", "26.1.2"):
+        for mc in ("1.21.9", "1.21.10", "1.21.11", "26.1", "26.1.1", "26.1.2"):
             self.assertEqual(hooks(mc, "neoforge"), {"NeoLuckPermsLoginMixin"})
             self.assertFalse(hooks(mc, "neoforge", False))
             self.assertFalse(hooks(mc, "forge"))
