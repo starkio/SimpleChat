@@ -1,12 +1,13 @@
 {
   "enable_chat_mod": true,
+  "enable_local_chat": true,
   "enable_global_chat": true,
   "enable_world_chat": false,
-  "enable_chat_colors": false,
-  "local_chat_format": "&7%ftbteam%&r%player%&7:&r &7%message%",
-  "global_chat_format": "&8[&2G&8] &7%ftbteam%&r%player%&7:&r &e%message%",
-  "world_chat_format": "&8[&9W&8] &7%ftbteam%&r%player%&7:&r &e%message%",
+  "default_chat": "local",
+  "local_chat_format": "&7%ftbteams:team%&r%luckperms:prefix%&r%player%&7:&r &7%message%",
+  "global_chat_format": "&8[&2G&8] &7%ftbteams:team%&r%luckperms:prefix%&r%player%&7:&r &e%message%",
+  "world_chat_format": "&8[&9W&8] &7%ftbteams:team%&r%luckperms:prefix%&r%player%&7:&r &e%message%",
   "no_players_nearby_text": "&fNo players nearby. Please use &e!<message> &ffor global chat.",
-  "no_players_nearby_action_bar": true,
+  "nickname_click_action": "/msg %player% ",
   "chat_range": 100
 }

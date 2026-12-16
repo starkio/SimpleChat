@@ -1,4 +1,9 @@
 # User-specific stuff
+.kotlin/
+__pycache__/
+*.pyc
+/dist/
+/versions/*/
 .idea/
 
 *.iml

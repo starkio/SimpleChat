@@ -1,197 +1,151 @@
 package me.vetustus.server.simplechat;
 
-import com.google.gson.Gson;
-import eu.pb4.placeholders.api.PlaceholderContext;
-import eu.pb4.placeholders.api.Placeholders;
-import eu.pb4.placeholders.api.TextParserUtils;
+import me.vetustus.server.simplechat.api.event.GlobalChatCallback;
 import me.vetustus.server.simplechat.api.event.PlayerChatCallback;
-import me.vetustus.server.simplechat.integration.FTBTeamsIntegration;
-import me.vetustus.server.simplechat.integration.LuckPermsIntegration;
-import net.fabricmc.api.ModInitializer;
-import net.fabricmc.fabric.api.command.v2.CommandRegistrationCallback;
-import net.fabricmc.loader.api.FabricLoader;
-import net.minecraft.server.command.CommandManager;
-import net.minecraft.server.network.ServerPlayerEntity;
-import net.minecraft.text.Text;
-import net.minecraft.util.Formatting;
-import org.apache.logging.log4j.LogManager;
-import org.apache.logging.log4j.Logger;
+import me.vetustus.server.simplechat.chat.ChatRouter;
+import me.vetustus.server.simplechat.compat.Compat;
+import me.vetustus.server.simplechat.config.ConfigStore;
+import me.vetustus.server.simplechat.formatting.ChatFormatter;
+import me.vetustus.server.simplechat.integration.Integrations;
+import me.vetustus.server.simplechat.integration.IntegrationSupport;
+import me.vetustus.server.simplechat.platform.Entrypoint;
+import me.vetustus.server.simplechat.platform.Platform;
+import net.minecraft.network.chat.Component;
+import net.minecraft.server.level.ServerPlayer;
+import net.minecraft.server.players.PlayerList;
+import net.minecraft.world.entity.player.ChatVisiblity;
 
-import java.io.File;
-import java.io.FileNotFoundException;
-import java.io.FileReader;
 import java.io.IOException;
-import java.nio.file.Files;
-import java.util.List;
-import java.util.Objects;
+import java.util.Locale;
+import java.util.function.BooleanSupplier;
+import java.util.function.Consumer;
+import java.util.function.Function;
+import java.util.logging.Level;
+import java.util.logging.Logger;
 
-import static me.vetustus.server.simplechat.ChatColor.translateChatColors;
+public final class SimpleChat {
+    private static final Logger LOGGER = Logger.getLogger("SimpleChat");
+    private static volatile SimpleChat singleton;
+    private final ConfigStore config;
+    private final IntegrationSupport support;
+    private final Integrations integrations;
 
-public class SimpleChat implements ModInitializer {
-    public ChatConfig config;
-    private static final Logger LOGGER = LogManager.getLogger();
-
-    @Override
-    public void onInitialize() {
-
+    private SimpleChat(Platform platform) {
+        config = new ConfigStore(platform.configDirectory().resolve("simplechat.json"));
+        support = new IntegrationSupport(platform);
+        integrations = new Integrations(support);
         try {
-            loadConfig();
-	    LOGGER.info("The config is saved!");
-        } catch (IOException e) {
-            e.printStackTrace();
+            config.load();
+        } catch (IOException error) {
+            LOGGER.log(Level.WARNING, "Cannot read simplechat.json. Keeping in-memory defaults.", error);
         }
-
-        boolean ftbteams = FabricLoader.getInstance().isModLoaded("ftbteams");
-        boolean luckperms = FabricLoader.getInstance().isModLoaded("luckperms");
-
-        PlayerChatCallback.EVENT.register((player, message) -> {
-            PlayerChatCallback.ChatMessage chatMessage = new PlayerChatCallback.ChatMessage(player, message);
-
-            /*
-             * If someone wants to use the mod as a library,
-             * they must disable the "enable_chat_mod" parameter,
-             * then the chat will not be handled by the mod.
-             */
-            if (!config.isChatModEnabled())
-                return chatMessage;
-
-            chatMessage.setCancelled(true);
-
-            // TODO: Add mention/private message
-
-            boolean isGlobalMessage = false;
-            boolean isWorldMessage = false;
-            String chatFormat = config.getLocalChatFormat();
-            if (config.isGlobalChatEnabled()) {
-                if (message.startsWith("!")) {
-                    isGlobalMessage = true;
-                    chatFormat = config.getGlobalChatFormat();
-                    message = message.substring(1);
-                }
-            }
-            if (config.isWorldChatEnabled()) {
-                if (message.startsWith("#")) {
-                    isWorldMessage = true;
-                    chatFormat = config.getWorldChatFormat();
-                    message = message.substring(1);
-                }
-            }
-            String prepareStringMessage = chatFormat
-                    .replaceAll("%player%", player.getName().getString())
-                    .replaceAll("%ftbteam%", ftbteams ? FTBTeamsIntegration.getTeam(player) : "")
-                    .replaceAll("%lp_group%", luckperms ? translateChatColors('&', LuckPermsIntegration.getPrimaryGroup(player)) : "")
-                    .replaceAll("%lp_prefix%", luckperms ? translateChatColors('&', LuckPermsIntegration.getPrefix(player)) : "")
-                    .replaceAll("%lp_suffix%", luckperms ? translateChatColors('&', LuckPermsIntegration.getSuffix(player)) : "");
-            prepareStringMessage = translateChatColors('&', prepareStringMessage);
-
-            String stringMessage = prepareStringMessage
-                    .replace("%message%", message);
-
-            if (config.isChatColorsEnabled())
-                stringMessage = translateChatColors('&', stringMessage);
-
-//            Text resultMessage = literal(stringMessage);
-            Text resultMessage = Placeholders.parseText(TextParserUtils.formatText(stringMessage), PlaceholderContext.of(player));
-
-            int isPlayerLocalFound = 0;
-
-            List<ServerPlayerEntity> players = Objects.requireNonNull(player.getServer(), "The server cannot be null.")
-                    .getPlayerManager().getPlayerList();
-            for (ServerPlayerEntity p : players) {
-
-                if (config.isGlobalChatEnabled()) {
-                    if (isGlobalMessage) {
-                        p.sendMessage(resultMessage, false);
-                    } else if (isWorldMessage && config.isWorldChatEnabled()) {
-//                        p.world.getDimensionKey().getValue();
-                        if (p.getEntityWorld().getRegistryKey().getValue() == player.getEntityWorld().getRegistryKey().getValue()) {
-                            p.sendMessage(resultMessage, false);
-                        }
-                    } else {
-                        if (p.squaredDistanceTo(player) <= config.getChatRange() && p.getEntityWorld().getRegistryKey().getValue() == player.getEntityWorld().getRegistryKey().getValue()) {
-                            p.sendMessage(resultMessage, false);
-                            isPlayerLocalFound++;
-                        }
-                    }
-                } else if (config.isWorldChatEnabled()) {
-                    if (isWorldMessage) {
-                        if (p.getEntityWorld().getRegistryKey().getValue() == player.getEntityWorld().getRegistryKey().getValue()) {
-                            p.sendMessage(resultMessage, false);
-                        }
-                    } else {
-                        if (p.squaredDistanceTo(player) <= config.getChatRange() && p.getEntityWorld().getRegistryKey().getValue() == player.getEntityWorld().getRegistryKey().getValue()) {
-                            p.sendMessage(resultMessage, false);
-                            isPlayerLocalFound++;
-                        }
-                    }
-                } else {
-                    p.sendMessage(resultMessage, false);
-                }
-
-                //
-//                if (config.isGlobalChatEnabled()) {
-//                    if (isGlobalMessage) {
-//                        p.sendMessage(resultMessage, false);
-//                    } else {
-//                        if (p.squaredDistanceTo(player) <= config.getChatRange()) {
-//                            p.sendMessage(resultMessage, false);
-//                        }
-//                    }
-//                } else {
-//                    p.sendMessage(resultMessage, false);
-//                }
-            }
-
-            if (
-                    config.noPlayerNearbyMessage() &&
-                    isPlayerLocalFound <= 1 && !isGlobalMessage && !isWorldMessage
-            ) {
-                String noPlayerNearbyText = config.getNoPlayerNearbyText();
-                Text noPlayerNearbyTextResult = literal(translateChatColors('&', noPlayerNearbyText));
-                player.sendMessage(noPlayerNearbyTextResult, config.noPlayerNearbyActionBar());
-            }
-
-            LOGGER.info(stringMessage);
-            return chatMessage;
-        });
-
-        CommandRegistrationCallback.EVENT.register((dispatcher, registryAccess, environment) ->
-                dispatcher.register(CommandManager.literal("simplechat").executes(context -> {
-                    if (context.getSource().hasPermissionLevel(1)) {
-                        try {
-                            loadConfig();
-                            context.getSource().sendMessage(literal("Settings are reloaded!"));
-                        } catch (IOException e) {
-                            context.getSource().sendMessage(literal("An error occurred while reloading the settings (see the console)!"));
-                            e.printStackTrace();
-                        }
-                    } else {
-                        context.getSource().sendMessage(literal("You don't have the right to do this! If you think this is an error, contact your server administrator.")
-                                .copy().formatted(Formatting.RED));
-                    }
-                    return 1;
-                })));
+        LOGGER.info("SimpleChat initialized");
     }
 
-    private void loadConfig() throws IOException {
-        File configFile = new File(ChatConfig.CONFIG_PATH);
-	File configFolder = new File("config/");
-	if (!configFolder.exists())
-		configFolder.mkdirs();
-        if (!configFile.exists()) {
-            Files.copy(Objects.requireNonNull(
-                    this.getClass().getClassLoader().getResourceAsStream("simplechat.json"),
-                    "Couldn't find the configuration file in the JAR"), configFile.toPath());
-        }
-        try {
-            config = new Gson().fromJson(new FileReader(ChatConfig.CONFIG_PATH), ChatConfig.class);
-        } catch (FileNotFoundException e) {
-            config = new ChatConfig();
-            e.printStackTrace();
-        }
+    public static synchronized SimpleChat initialize(Platform platform) {
+        if (singleton == null) singleton = new SimpleChat(platform);
+        return singleton;
     }
 
-    private Text literal(String text) {
-        return Text.literal(text);
+    public static SimpleChat instance() {
+        SimpleChat value = singleton;
+        return value == null ? initialize(new Entrypoint()) : value;
+    }
+
+    public ConfigStore config() { return config; }
+    public IntegrationSupport support() { return support; }
+
+    /** Called only for validated player chat. A null per-viewer value means fully filtered. */
+    public boolean handle(PlayerList players, ServerPlayer sender, String original,
+                          Function<ServerPlayer, String> visibleText) {
+        return handle(players, sender, original, visibleText, true, () -> true, text -> {});
+    }
+
+    public boolean handle(PlayerList players, ServerPlayer sender, String original,
+                          Function<ServerPlayer, String> visibleText, boolean unfiltered,
+                          BooleanSupplier allow, Consumer<String> publish) {
+        ChatConfig snapshot = config.current();
+        if (!snapshot.isChatModEnabled() && PlayerChatCallback.EVENT.isEmpty()) return false;
+        if (!players.getServer().isSameThread()) {
+            players.getServer().execute(() -> {
+                if (players.getPlayer(sender.getUUID()) == sender)
+                    dispatch(snapshot, players, sender, original, visibleText, true, unfiltered, allow, publish);
+            });
+            return true;
+        }
+        return dispatch(snapshot, players, sender, original, visibleText, false, unfiltered, allow, publish);
+    }
+
+    private boolean dispatch(ChatConfig settings, PlayerList players, ServerPlayer sender, String original,
+                             Function<ServerPlayer, String> visibleText, boolean scheduled, boolean unfiltered,
+                             BooleanSupplier allow, Consumer<String> publish) {
+        PlayerChatCallback.ChatMessage result = PlayerChatCallback.EVENT.invoker().result(sender, original);
+        if (result.isCancelled()) return true;
+        String message = result.getMessage();
+        boolean enabled = settings.isChatModEnabled();
+        if (!enabled && !scheduled && original.equals(message)) return false;
+        ChatRouter.Route route = ChatRouter.route(settings, message);
+        String body = enabled ? route.text() : message;
+        if (body.trim().isEmpty()) return true;
+        if (enabled && route.channel() == ChatRouter.Channel.DISABLED) {
+            sender.displayClientMessage(Compat.literal("This chat channel is disabled."), false);
+            return true;
+        }
+        IntegrationSupport.Visibility visibility = support.visibility(sender);
+        if (!visibility.canChat()) {
+            sender.displayClientMessage(Compat.literal("You cannot chat while vanished."), false);
+            return true;
+        }
+        if (enabled && (!support.permitted(sender, "simplechat.use", true)
+                || !support.permitted(sender, "simplechat.chat." + route.channel().name().toLowerCase(Locale.ROOT), true))) {
+            sender.displayClientMessage(Compat.literal("You cannot use this chat channel."), false);
+            return true;
+        }
+        if (!allow.getAsBoolean()) return true;
+        Integrations.Lookup lookup = integrations.lookup(sender, sender.getUUID(), sender.getName().getString());
+        String template = enabled ? route.format() : "<%player%> %message%";
+        String suggestion = enabled ? ChatFormatter.suggestion(settings.getNicknameClickAction(), lookup) : "";
+        Component normal = render(template, body, suggestion, lookup);
+        boolean relay = enabled && unfiltered && !visibility.hidden() && route.channel() == ChatRouter.Channel.GLOBAL
+                && ChatRouter.route(settings, original).channel() == ChatRouter.Channel.GLOBAL;
+        boolean delivered = false;
+        int recipients = 0;
+        for (ServerPlayer player : players.getPlayers()) {
+            if (player.getChatVisibility() != ChatVisiblity.FULL) continue;
+            if (enabled && !route.accepts(Compat.sameWorld(player, sender), player.distanceToSqr(sender))) continue;
+            if (!visibility.canSee(player)) {
+                relay = false;
+                continue;
+            }
+            String filtered = visibleText.apply(player);
+            Component line = normal;
+            if (!original.equals(filtered)) {
+                relay = false;
+                // Never splice new unfiltered content into a recipient's moderated copy.
+                if (filtered == null || filtered.isEmpty() || !original.equals(message)) continue;
+                String safe = enabled && original.length() > route.text().length()
+                        && filtered.charAt(0) == original.charAt(0) ? filtered.substring(1) : filtered;
+                if (safe.trim().isEmpty()) continue;
+                line = render(template, safe, suggestion, lookup);
+            }
+            player.displayClientMessage(line, false);
+            delivered = true;
+            if (player != sender && route.channel() == ChatRouter.Channel.LOCAL
+                    && visibility.visibleToSender(player)) recipients++;
+        }
+        if (enabled && !visibility.hidden() && route.notifyWhenAlone(recipients)) {
+            sender.displayClientMessage(render(settings.getNoPlayerNearbyText(), "", "", lookup), false);
+        }
+        if (relay && delivered) {
+            LOGGER.info(normal.getString());
+            GlobalChatCallback.EVENT.publish(sender, body);
+            publish.accept(body);
+        }
+        return true;
+    }
+
+    private static Component render(String template, String body, String suggestion, Integrations.Lookup lookup) {
+        return Compat.render(ChatFormatter.format(template, body, lookup, key -> lookup.component(key) != null),
+                suggestion, lookup::component);
     }
 }

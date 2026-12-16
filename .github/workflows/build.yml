@@ -1,0 +1,183 @@
+name: Build SimpleChat
+on:
+  push:
+    branches: ['**']
+  pull_request:
+  workflow_dispatch:
+    inputs:
+      integration_versions:
+        description: Optional mod versions on each compatible game and loader
+        type: choice
+        default: bounds
+        options: [bounds, all]
+  workflow_call:
+    inputs:
+      candidate:
+        type: boolean
+        default: false
+      release_tag:
+        type: string
+        default: ''
+      minecraft:
+        type: string
+        default: ''
+permissions:
+  contents: read
+env:
+  MINECRAFT_EULA: ${{ vars.MINECRAFT_EULA }}
+  INTEGRATION_VERSIONS: ${{ inputs.integration_versions || 'bounds' }}
+  PUB_CURSEFORGE_PROJECT_ID: ${{ vars.PUB_CURSEFORGE_PROJECT_ID }}
+  SIMPLECHAT_RELEASE_TAG: ${{ inputs.release_tag }}
+  SIMPLECHAT_MINECRAFT: ${{ inputs.minecraft }}
+
+jobs:
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      matrix: ${{ steps.matrix.outputs.value }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          candidate: ${{ inputs.candidate || false }}
+      - run: python scripts/matrix.py check
+      - id: matrix
+        run: |
+          args=()
+          if [[ -n "$SIMPLECHAT_RELEASE_TAG" ]]; then
+            args+=(--release-tag "$SIMPLECHAT_RELEASE_TAG")
+          elif [[ -n "$SIMPLECHAT_MINECRAFT" ]]; then
+            args+=(--minecraft "$SIMPLECHAT_MINECRAFT")
+          elif [[ "${{ inputs.candidate }}" == true ]]; then
+            args+=(--changed)
+          fi
+          matrix="$(python scripts/ci.py plan "${args[@]}")"
+          echo "value=$matrix" >> "$GITHUB_OUTPUT"
+
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          candidate: ${{ inputs.candidate || false }}
+      - run: python -m unittest discover -s scripts -p 'test_*.py' -v
+      - run: ./gradlew test --no-daemon --stacktrace --console=plain
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: unit-test-results
+          path: '**/build/test-results/**/*.xml'
+
+  build:
+    needs: plan
+    runs-on: ubuntu-latest
+    timeout-minutes: ${{ matrix.minutes }}
+    name: Build ${{ matrix.targets }}
+    strategy:
+      fail-fast: false
+      max-parallel: 8
+      matrix: ${{ fromJSON(needs.plan.outputs.matrix) }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: ./.github/actions/setup
+        with:
+          target-java: ${{ matrix.jdk }}
+          candidate: ${{ inputs.candidate || false }}
+      - name: Build each combination and check its release file
+        env:
+          TARGETS: ${{ matrix.targets }}
+        run: |
+          read -ra ids <<< "$TARGETS"
+          python scripts/ci.py build "${ids[@]}"
+      - name: Test combined LuckPerms and FTB Teams, then PB4 on Fabric 1.20.1
+        if: env.MINECRAFT_EULA == 'true' && contains(format(' {0} ', matrix.targets), ' 1.20.1-fabric ')
+        timeout-minutes: 16
+        shell: bash
+        run: |
+          export JAVA_HOME="$JAVA_HOME_17_X64"
+          export PATH="$JAVA_HOME/bin:$PATH"
+          mkdir -p build/optional
+          python scripts/release.py dry-run --target 1.20.1-fabric
+          python scripts/integration_smoke.py 1.20.1-fabric --together --versions minimum
+          python scripts/optional_smoke.py 2>&1 | tee build/optional/pb4-check.log
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: batch-${{ matrix.name }}
+          retention-days: 5
+          if-no-files-found: error
+          path: |
+            dist/*.jar
+            build/reports/compatibility/*.json
+            build/reports/compatibility/*.log
+            build/reports/integrations/*.json
+            build/reports/integrations/*.log
+            build/optional/*.log
+
+  collect:
+    needs: [plan, test, build]
+    if: always() && !cancelled() && needs.plan.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - if: inputs.candidate
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          name: candidate-matrix
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: batch-*
+          merge-multiple: true
+      - name: Summarize tested targets and preserve prior evidence in update proposals
+        run: |
+          python scripts/matrix.py docs --reports build/reports/compatibility ${{ inputs.candidate && '--record' || '' }}
+          cat docs/COMPATIBILITY.md >> "$GITHUB_STEP_SUMMARY"
+      - if: always()
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: compatibility
+          path: |
+            docs/COMPATIBILITY.md
+            build/reports/compatibility/*.json
+            build/reports/integrations/*.json
+      - if: inputs.candidate && needs.test.result == 'success' && needs.build.result == 'success'
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: verified-candidate
+          if-no-files-found: error
+          path: |
+            versions/matrix.json
+            docs/COMPATIBILITY.md
+      - name: Verify release targets, checksums and publishing plan
+        if: "!inputs.candidate && needs.test.result == 'success' && needs.build.result == 'success'"
+        run: |
+          args=()
+          if [[ -n "$SIMPLECHAT_RELEASE_TAG" ]]; then
+            args+=(--tag "$SIMPLECHAT_RELEASE_TAG")
+          elif [[ -n "$SIMPLECHAT_MINECRAFT" ]]; then
+            args+=(--minecraft "$SIMPLECHAT_MINECRAFT")
+          fi
+          python scripts/release.py dry-run "${args[@]}"
+      - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        if: "!inputs.candidate && needs.test.result == 'success' && needs.build.result == 'success'"
+        with:
+          name: verified-release
+          if-no-files-found: error
+          path: |
+            dist/*.jar
+            build/reports/compatibility/*.json
+            build/reports/integrations/*.json
+            build/release/**

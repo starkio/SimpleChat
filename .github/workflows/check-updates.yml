@@ -1,0 +1,99 @@
+name: Check Minecraft and upstream
+on:
+  schedule:
+    - cron: '17 4 * * *'
+  workflow_dispatch:
+permissions:
+  contents: read
+concurrency:
+  group: simplechat-maintenance
+  cancel-in-progress: false
+
+jobs:
+  discover:
+    runs-on: ubuntu-latest
+    outputs:
+      changed: ${{ steps.prepare.outputs.changed }}
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@ece7cb06caefa5fff74198d8649806c4678c61a1 # v6.3.0
+        with:
+          python-version: '3.12'
+      - uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.1.0
+        with:
+          distribution: temurin
+          java-version: '25'
+      - name: Compare integrated template SHA
+        run: python scripts/upstream.py check
+      - name: Check build tools
+        if: "!cancelled()"
+        run: python scripts/maintenance.py tools
+      - name: Refresh Minecraft, loader and optional integration metadata
+        id: prepare
+        if: "!cancelled()"
+        run: python scripts/maintenance.py prepare
+      - name: Candidate for an isolated build
+        if: "!cancelled() && steps.prepare.outputs.changed == 'true'"
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: candidate-matrix
+          if-no-files-found: error
+          path: |
+            versions/matrix.json
+            docs/COMPATIBILITY.md
+      - name: Save metadata reports and patch proposals only
+        if: "!cancelled()"
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
+        with:
+          name: maintenance
+          path: |
+            build/updates/*.md
+            build/updates/*.json
+            build/updates/*.patch
+            build/updates/*.diff
+
+  verify:
+    needs: discover
+    if: "!cancelled() && needs.discover.outputs.changed == 'true'"
+    uses: ./.github/workflows/build.yml
+    with:
+      candidate: true
+
+  propose:
+    needs: [discover, verify]
+    if: "!cancelled() && github.ref == format('refs/heads/{0}', github.event.repository.default_branch)"
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      issues: write
+      pull-requests: write
+    steps:
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5.1.0
+        with:
+          fetch-depth: 0
+      - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: maintenance
+          merge-multiple: true
+          path: build/updates
+      - if: needs.verify.result == 'success'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: verified-candidate
+          merge-multiple: true
+          path: build/proposal
+      - if: needs.discover.outputs.changed == 'true'
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
+        with:
+          pattern: compatibility
+          merge-multiple: true
+          path: build/checked
+      - name: Create or update a draft PR or a diagnostic issue
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_BRANCH: ${{ github.event.repository.default_branch }}
+          DISCOVER_RESULT: ${{ needs.discover.result }}
+          BUILD_RESULT: ${{ needs.verify.result }}
+        run: python3 scripts/maintenance.py propose

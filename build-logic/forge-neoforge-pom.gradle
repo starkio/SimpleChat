@@ -1,0 +1,77 @@
+import groovy.json.JsonSlurper
+import java.util.zip.ZipInputStream
+import javax.inject.Inject
+import org.gradle.api.artifacts.maven.PomModuleDescriptor
+import org.gradle.api.artifacts.repositories.RepositoryResourceAccessor
+
+// Early NeoForge distributions publish a Maven POM and userdev JAR without
+// Gradle module metadata. Only those releases need the ModDev capabilities.
+@CacheableRule
+abstract class NeoForgePomMetadata implements ComponentMetadataRule {
+    @Inject
+    abstract RepositoryResourceAccessor getResources()
+
+    void execute(ComponentMetadataContext context) {
+        if (context.getDescriptor(PomModuleDescriptor) == null) return
+        def details = context.details
+        def version = details.id.version
+        def userdev = "neoforge-${version}-userdev.jar"
+        def config
+        resources.withResource("net/neoforged/neoforge/${version}/${userdev}") { stream ->
+            new ZipInputStream(stream).withCloseable { zip ->
+                for (def entry = zip.nextEntry; entry != null; entry = zip.nextEntry) {
+                    if (entry.name == 'config.json') {
+                        config = new JsonSlurper().parse(zip.readAllBytes())
+                        break
+                    }
+                }
+            }
+        }
+        if (!config?.mcp || !config.modules || !config.libraries) {
+            throw new GradleException("No usable NeoForge userdev metadata for ${version}")
+        }
+        // The 20.4 module publishes a standalone sources variant. A Maven
+        // POM alone makes Gradle request sources for every game library too.
+        details.withVariant("sources") { variant ->
+            variant.withDependencies { clear() }
+        }
+        // The POM contains Minecraft and loader dependencies. The userdev
+        // metadata also specifies the module path and development libraries.
+        ['compile', 'runtime'].each { scope ->
+            details.addVariant("modDev${scope.capitalize()}", scope) { variant ->
+                variant.withFiles { removeAllFiles() }
+                variant.withCapabilities {
+                    removeCapability(details.id.group, details.id.name)
+                    addCapability('net.neoforged', 'neoforge-dependencies', version)
+                }
+                variant.withDependencies { deps ->
+                    def included = deps.collect { "${it.group}:${it.name}".toString() }.toSet()
+                    for (library in config.libraries) {
+                        def coordinate = library.split('@')[0]
+                        def parts = coordinate.split(':')
+                        if (parts.length == 3 && !library.endsWith('@zip') &&
+                                included.add(parts.take(2).join(':'))) deps.add(coordinate)
+                    }
+                }
+            }
+            details.withVariant(scope) { variant ->
+                variant.withFiles {
+                    removeAllFiles()
+                    addFile("neoforge-${version}-universal.jar")
+                }
+            }
+        }
+        ['bundle', 'config', 'module-path'].each { name ->
+            details.addVariant("modDev-${name}") { variant ->
+                variant.withCapabilities { addCapability('net.neoforged', "neoforge-moddev-${name}", version) }
+                if (name != 'module-path') variant.withFiles { addFile(userdev) }
+                variant.withDependencies { deps ->
+                    if (name == 'bundle') deps.add(config.mcp.split('@')[0])
+                    if (name == 'module-path') config.modules.each { deps.add(it.split('@')[0]) }
+                }
+            }
+        }
+    }
+}
+
+dependencies.components.withModule('net.neoforged:neoforge', NeoForgePomMetadata)

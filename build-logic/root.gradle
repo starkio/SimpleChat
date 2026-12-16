@@ -1,0 +1,40 @@
+version = property('mod_version')
+group = property('maven_group')
+tasks.register('test') {
+    group = 'verification'
+    dependsOn ':core:test'
+}
+
+def python = providers.environmentVariable('PYTHON').getOrElse('python')
+def chosen = providers.gradleProperty('target').orNull
+def loader = providers.gradleProperty('loader').orNull
+def minecraft = providers.gradleProperty('minecraft').orNull
+if (chosen && (loader || minecraft)) throw new GradleException('Use -Ptarget or -Pminecraft/-Ploader')
+tasks.register('verifyMatrix', Exec) {
+    group = 'verification'
+    commandLine python, 'scripts/matrix.py', 'check'
+}
+tasks.register('buildAndCollect') {
+    group = 'build'
+    description = 'Build verified mod jars in dist/, optionally filtering with -Ptarget, -Ploader or -Pminecraft.'
+    dependsOn 'verifyMatrix', 'test'
+    if (chosen) {
+        dependsOn ":${chosen}:collectRelease"
+    } else {
+        dependsOn 'buildMatrix'
+    }
+}
+tasks.register('buildMatrix', Exec) {
+    dependsOn 'verifyMatrix', 'test'
+    def args = [python, 'build-logic/batch.py']
+    if (loader) args += ['--loader', loader]
+    if (minecraft) args += ['--minecraft', minecraft]
+    if (gradle.startParameter.offline) args += '--offline'
+    commandLine args
+}
+tasks.register('verifyRelease', Exec) {
+    group = 'verification'
+    dependsOn 'test', 'verifyMatrix'
+    commandLine([python, 'scripts/release.py', 'dry-run'] +
+            (chosen ? ['--target', chosen] : minecraft ? ['--minecraft', minecraft] : []))
+}

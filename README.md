@@ -1,80 +1,53 @@
-# SimpleChat (fork)
+# SimpleChat 2
 
-![Modrinth downloads badge](https://img.shields.io/modrinth/dt/O2DN3m2D)
-![Modrinth versions badge](https://img.shields.io/modrinth/game-versions/O2DN3m2D)
-![issues badge](https://img.shields.io/github/issues/stanlystark/SimpleChat)
-![java 17 badge](https://img.shields.io/badge/java-17+-orange?logo=java)
+Серверный чат для Minecraft Java Edition. Пишите как обычно, чтобы общаться с игроками рядом, или начните сообщение с `!`, чтобы написать всему серверу.
 
-### This fork was created because the main project is [no longer maintained](https://github.com/cayennemc/SimpleChat/issues/11). Also added integration with FTB Teams.
+[Modrinth](https://modrinth.com/mod/O2DN3m2D) · [GitHub Releases](https://github.com/starkio/SimpleChat/releases) · [Совместимые версии](docs/COMPATIBILITY.md) · [Настройки по умолчанию](src/main/resources/simplechat.json)
 
-_A simple chat mod for your server._
+## Установка
 
-Works even in a single player game.
+1. Выберите JAR под версию Minecraft и загрузчик сервера (Fabric, Quilt, Forge или NeoForge).
+2. Остановите сервер, положите JAR в `mods/` и запустите сервер. При обновлении замените старый JAR.
+3. Измените `config/simplechat.json` и выполните `/simplechat reload`. При ошибке сохранятся последние рабочие настройки.
 
-Just use `!<message>` for global chat or `#<message>` for world chat!
+На выделенном сервере игрокам устанавливать мод не нужно. Для одиночной игры положите JAR в `mods/` клиента.
 
-![Example image showing formatted chat messages](https://i.imgur.com/0DPfadW.png)
-## Features
-- FTB Teams integration _(tested 1802.2.10)_
-- LuckPerms integration _(tested 5.4.25)_
-- Global, world and local chat (you can turn it off)
-- Color chat (you can turn it off)
-- Reloading the configuration with the command
-- For developers: Player chat event
+## Каналы
 
-## Configuration
-The configuration is located in `<game or server directory>/config/simplechat.json`.
-| Name | Description | Type |
-|-|-|-|
-| enable_chat_mod | Enables (true) or disables (false) chat handling by the mod. | boolean |
-| enable_global_chat | Enables (true) or disables (false) the global chat. | boolean |
-| enable_world_chat | Enables (true) or disables (false) the world chat. | boolean |
-| enable_chat_colors | Enables (true) or disables (false) the use of color codes in the chat. | boolean |
-| local_chat_format | Defines the appearance of the local chat. | String |
-| global_chat_format | Defines the appearance of the global chat. | String |
-| no_players_nearby_text | Defines a message for local chat when there are no players nearby. | String |
-| no_players_nearby_action_bar | Enables (true) or disables (false) action bar message. | boolean |
-| chat_range | Specifies the distance after which local chat messages will not be visible (if global chat is enabled). | int |
+| Пример | Канал | Кто увидит сообщение | Настройка |
+| --- | --- | --- | --- |
+| `Привет!` | Локальный | Игроки в радиусе 100 блоков в том же измерении | `enable_local_chat` |
+| `!Кто идёт в Энд?` | Глобальный | Весь сервер | `enable_global_chat` |
+| `#Кто видел крепость?` | Мировой | Все игроки в вашем измерении | `enable_world_chat` |
 
-```json
-{
-  "enable_chat_mod": true,
-  "enable_global_chat": true,
-  "enable_world_chat": false,
-  "enable_chat_colors": false,
-  "local_chat_format": "%player%&7:&r &7%message%",
-  "global_chat_format": "&8[&2G&8] &r%player%&7:&r &e%message%",
-  "world_chat_format": "&8[&9W&8] &r%player%&7:&r &e%message%",
-  "no_players_nearby_text": "&fNo players nearby. Please use &e!<message> &ffor global chat.",
-  "no_players_nearby_action_bar": true,
-  "chat_range": 100
-}
-```
-You can use the placeholder `%player%` to specify the player's nickname and the placeholder `%message%` to specify their message in the chat.
+Локальный и глобальный чаты включены по умолчанию. Чтобы писать через `#`, задайте `"enable_world_chat": true`.
 
-- `%ftbteam%` FTB Team integration - display your party in chat.
-- `%lp_group%` LuckPerms - display player group.
-- `%lp_prefix%` LuckPerms - display player prefix.
-- `%lp_suffix%` LuckPerms - display player suffix.
+## Настройки
 
-You can reload the configuration without restarting the server or the game using the `/simplechat` command (requires [permission level](https://minecraft.fandom.com/wiki/Server.properties#op-permission-level) 1 or more).
+- `default_chat` — канал без префикса. Выберите `local` (по умолчанию), `global` или `world`.
+- `chat_range` — радиус локального чата в блоках.
+- `nickname_click_action` — команда, которую клик по нику подставляет в строку ввода. По умолчанию `"/msg %player% "`.
+- `no_players_nearby_text` — подсказка в чате, если рядом никого нет.
 
-## API
-If you are a developer, you can use an event called when a player writes something to the chat.
+Чтобы отключить клик или подсказку, укажите `""` в соответствующем поле.
 
-Look [`me.vetustus.server.simplechat.api.event.PlayerChatCallback`](src/main/java/me/vetustus/server/simplechat/api/event/PlayerChatCallback.java).
-To control the behavior, use the [ChatMessage](src/main/java/me/vetustus/server/simplechat/api/event/PlayerChatCallback.java#L47) subclass, which can be used to cancel sending a message or change it.
+## Команды и права
 
-*Example:*
-```java
-/**
- * Prohibits players from writing messages by canceling an event.
- */
-PlayerChatCallback.EVENT.register((player, message) -> {
-        PlayerChatCallback.ChatMessage chatMessage = new PlayerChatCallback.ChatMessage(player, message);
-        chatMessage.setCancelled(true);
-        return chatMessage;
-        });
-```
-## License
-The MIT license is used.
+| Действие | Право LuckPerms | По умолчанию |
+| --- | --- | --- |
+| Перечитать настройки — `/simplechat` или `/simplechat reload` | `simplechat.reload` | Оператор уровня 1+ |
+| Очистить экран чата у всех — `/simplechat clear` | `simplechat.clear` | Оператор уровня 2+ |
+| Писать в чат | `simplechat.use` | Все |
+| Писать в выбранный канал | `simplechat.chat.local`, `simplechat.chat.global`, `simplechat.chat.world` | Все |
+
+Для отправки нужны общее право и право канала. Запрет в LuckPerms действует и для операторов. После очистки старые сообщения остаются в истории клиента.
+
+## Оформление и интеграции
+
+Пример `local_chat_format` — `&7[Л] &f%player%&7: &f%message%`. [Цвета и теги](docs/API.md#оформление) работают в шаблонах. Сообщения игроков остаются обычным текстом.
+
+По желанию подключите [LuckPerms, FTB Teams, PB4 Placeholder API или Vanish](docs/INTEGRATIONS.md). В [событие для мостов в Discord](docs/API.md#передача-в-discord) попадают только глобальные сообщения.
+
+[Сборка](docs/DEVELOPMENT.md) · [API](docs/API.md) · [Обработка чата](docs/CHAT.md) · [Лицензия MIT](LICENSE)
+
+Для сборки использован [Stonecutter Mod Template](https://github.com/rotgruengelb/stonecutter-mod-template/tree/7fcba22af750ead7c2c520e5b101454ccf239a5f) ([лицензия](.upstream/LICENSE)).

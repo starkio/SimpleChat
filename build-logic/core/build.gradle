@@ -1,0 +1,23 @@
+plugins { id 'java' }
+// Concurrent isolated matrix invocations must not share JUnit's binary result stream.
+if (gradle.startParameter.projectCacheDir != null) {
+    layout.buildDirectory = new File(gradle.startParameter.projectCacheDir, 'core-build')
+}
+repositories { mavenCentral() }
+sourceSets {
+    main.java {
+        setSrcDirs([rootProject.file('src/main/java')])
+        include '**/ChatColor.java', '**/ChatConfig.java', '**/chat/**', '**/config/**', '**/formatting/**'
+    }
+    test.java.setSrcDirs([rootProject.file('src/test/java')])
+}
+dependencies {
+    implementation 'com.google.code.gson:gson:2.8.0'
+    testImplementation platform(libs.junit.bom)
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+compileJava.options.release = 8
+tasks.withType(JavaCompile).configureEach { options.encoding = 'UTF-8' }
+test { useJUnitPlatform() }
+jar.enabled = false

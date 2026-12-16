@@ -1,0 +1,94 @@
+// Java-only version of the template's ModPlatformPlugin.
+import groovy.json.JsonSlurper
+
+apply plugin: 'java'
+def matrix = rootProject.file('versions/matrix.json')
+def targets = new JsonSlurper().parse(matrix).targets
+def target = targets.find { it.id == project.name }
+def fabric = targets.find { it.loader == 'fabric' && it.minecraft == target.minecraft }
+ext.loaderArtifact = target.artifact
+ext.fabricArtifact = fabric?.artifact ?: ''
+def legacy = target.loader == 'forge' || (target.loader == 'neoforge' && target.minecraft == '1.20.1')
+def fabricLike = target.loader in ['fabric', 'quilt']
+def modVersion = rootProject.property('mod_version')
+version = modVersion
+group = rootProject.property('maven_group')
+base.archivesName = "simplechat-${target.id}"
+
+java {
+    toolchain.languageVersion = JavaLanguageVersion.of(Math.max(17, target.java as int))
+    sourceCompatibility = JavaVersion.toVersion(target.java)
+    targetCompatibility = JavaVersion.toVersion(target.java)
+}
+tasks.withType(JavaCompile).configureEach {
+    options.encoding = 'UTF-8'
+    options.release = target.java as int
+}
+repositories { mavenCentral() }
+sourceSets.test.java.setSrcDirs([rootProject.file('src/minecraftTest/java')])
+// Keep a missing optional API entirely out of this target's bytecode.
+['luckperms': 'LuckPermsIntegration', 'ftbteams': 'FTBTeamsIntegration',
+ 'placeholder': 'PlaceholderIntegration', 'vanish': 'VanishIntegration'].each { id, adapter ->
+    // A changed Stonecutter constant also rewrites the calls in Integrations.java.
+    // Invalidate incremental compilation even if only an adapter was added or removed.
+    tasks.named('compileJava', JavaCompile) {
+        inputs.property("simplechat.${id}.enabled", target.integrations[id] != null)
+    }
+    if (!target.integrations[id]) {
+        sourceSets.main.java.exclude("**/integration/${adapter}.java")
+        tasks.named('compileJava', JavaCompile) { exclude("**/integration/${adapter}.java") }
+    }
+}
+def localNeoForm = rootProject.layout.projectDirectory.dir('.gradle/neoformruntime')
+if (localNeoForm.asFile.isDirectory()) {
+    tasks.configureEach {
+        if (name == 'createMinecraftArtifacts') homeDirectory.set(localNeoForm)
+    }
+}
+// ModDev attaches the game to the mod source set only. Exercise the public API
+// with the same mapped game classes as production, including in the test JVM.
+if (!fabricLike) {
+    sourceSets.test.compileClasspath += sourceSets.main.compileClasspath
+    sourceSets.test.runtimeClasspath += sourceSets.main.runtimeClasspath
+}
+dependencies {
+    testImplementation platform(libs.junit.bom)
+    testImplementation 'org.junit.jupiter:junit-jupiter'
+    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
+}
+test { useJUnitPlatform() }
+
+def python = providers.environmentVariable('PYTHON').getOrElse('python')
+def metadata = layout.buildDirectory.dir('generated/modManifest')
+def manifestTask = tasks.register('generateModManifest', Exec) {
+    inputs.files(matrix, rootProject.file('build-logic/artifact.py'))
+    inputs.property('modVersion', modVersion)
+    outputs.dir(metadata)
+    workingDir rootDir
+    commandLine python, 'build-logic/artifact.py', 'generate', target.id, metadata.get().asFile
+}
+sourceSets.main.resources.srcDir(metadata)
+processResources {
+    dependsOn(manifestTask, 'stonecutterGenerate')
+    // Include only generated descriptors. The source set contains shared assets and defaults.
+}
+tasks.withType(Jar).configureEach {
+    from rootProject.file('LICENSE')
+    from(rootProject.file('.upstream/LICENSE')) { rename { 'LICENSE-stonecutter-template' } }
+    if (legacy) manifest.attributes('MixinConfigs': 'simplechat.mixins.json')
+    preserveFileTimestamps = false
+    reproducibleFileOrder = true
+}
+
+def officialRuntime = target.mappings == 'unobfuscated' || (legacy && target.java >= 21)
+def releaseTask = officialRuntime ? 'jar' : (legacy ? 'reobfJar' : (fabricLike ? 'remapJar' : 'jar'))
+tasks.register('collectRelease', Exec) {
+    group = 'build'
+    dependsOn releaseTask, 'test', ':test'
+    workingDir rootDir
+    doFirst {
+        def out = project.tasks.named(releaseTask).get().outputs.files.files.findAll { it.name.endsWith('.jar') }
+        if (out.size() != 1) throw new GradleException("Ambiguous output from $releaseTask: $out")
+        commandLine python, 'build-logic/artifact.py', 'collect', target.id, out.first()
+    }
+}

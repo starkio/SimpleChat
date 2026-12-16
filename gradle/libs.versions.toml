@@ -1,0 +1,19 @@
+[versions]
+stonecutter = "0.10-beta.1"
+loomx = "0.4.1"
+neoforge-moddev = "2.0.147"
+forgegradle = "7.0.42"
+renamer = "1.1.8"
+foojay = "1.0.0"
+mixin = "0.8.5"
+junit = "5.12.2"
+
+[libraries]
+junit-bom = { module = "org.junit:junit-bom", version.ref = "junit" }
+
+[plugins]
+forgegradle = { id = "net.minecraftforge.gradle", version.ref = "forgegradle" }
+renamer = { id = "net.minecraftforge.renamer", version.ref = "renamer" }
+loom-back-compat = { id = "dev.kikugie.loom-back-compat", version.ref = "loomx" }
+neoforged-moddev = { id = "net.neoforged.moddev", version.ref = "neoforge-moddev" }
+legacyforge-moddev = { id = "net.neoforged.moddev.legacyforge", version.ref = "neoforge-moddev" }
