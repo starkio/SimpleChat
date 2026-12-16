@@ -354,7 +354,7 @@ def preserve_results(old, new):
 
 def status(report):
     if not report:
-        return "Не проверено"
+        return "Not verified"
     if report.get("build") is not True:
         return "Blocked"
     if any(report.get(k) is False for k in (*STEPS, "minimumPair")) or any(
@@ -377,44 +377,44 @@ def render(data, reports):
     missing_forge = [mc for mc, game in data["releases"].items()
                      if "forge" in game["unavailable"] and mc not in FORGE_EXCLUDED]
     lines = [
-        "# Совместимость SimpleChat",
+        "# SimpleChat Compatibility",
         "",
-        "Таблица создаётся командой `python scripts/matrix.py docs` из [матрицы](../versions/matrix.json).",
-        "Версия загрузчика в каталоге означает наличие подходящего профиля или Maven-артефакта.",
-        "Работу SimpleChat подтверждают отдельные проверки итогового JAR, сервера и чата.",
+        "Run `python scripts/matrix.py docs` to generate this table from the [compatibility matrix](../versions/matrix.json).",
+        "A loader version in the catalog indicates an available profile or Maven artifact.",
+        "The release JAR, server startup, and chat behavior are verified separately.",
         "",
-        f"Релизов Minecraft — {len(data['releases'])}. Целей — {len(rows)}. " +
+        f"The matrix covers {len(data['releases'])} Minecraft releases and {len(rows)} targets. " +
         ", ".join(f"{loader} — {sum(t['loader'] == loader for t in rows)}" for loader in LOADERS) + ".",
         "",
-        "| Загрузчик | Целей | Сборка и JAR ✓ | Сервер ✓ | Чат двух клиентов ✓ |",
+        "| Loader | Targets | Build and JAR ✓ | Server ✓ | Two-client chat ✓ |",
         "| --- | ---: | ---: | ---: | ---: |",
     ]
     for loader in (*LOADERS, None):
         keys = [t["id"] for t in rows if not loader or t["loader"] == loader]
         counts = [sum(reports.get(key, {}).get(step) is True for key in keys) for step in STEPS]
-        lines.append("| " + " | ".join(map(str, [loader or "Всего", len(keys), *counts])) + " |")
+        lines.append("| " + " | ".join(map(str, [loader or "Total", len(keys), *counts])) + " |")
     lines.extend([
         "",
-        "Успешная сборка включает тесты ядра и тесты с классами игры. "
-        "Проверка сервера включает команду `/simplechat`. Проверка чата использует два "
-        "локальных профиля без модов и онлайн-аутентификации Microsoft. "
-        "[Сценарии проверки](DEVELOPMENT.md#проверка-релизного-файла).",
+        "Each successful build includes core tests and tests against the game classes. "
+        "The server check exercises `/simplechat`. The chat check uses two local profiles "
+        "without client mods or online Microsoft authentication. "
+        "[Verification steps](DEVELOPMENT.md#verifying-a-release-jar).",
         "",
-        "## Покрытие загрузчиков",
+        "## Loader Coverage",
         "",
-        "Версия Java взята из манифеста игры. Это целевая версия байткода. "
-        "JDK для запуска Gradle см. в [инструкции по разработке](DEVELOPMENT.md). "
-        "С 26.1 используются открытые имена классов. Для более ранних релизов нужны Mojang mappings.",
-        "Прочерк у загрузчика означает, что для этой пары нет сборки SimpleChat. "
-        "Суффикс `-beta` относится к NeoForge, версия самой игры стабильная.",
+        "The Java column is the bytecode target from the Minecraft manifest. "
+        "See the [development guide](DEVELOPMENT.md) for the JDK that runs Gradle. "
+        "Minecraft 26.1 and later ship unobfuscated class names. Earlier releases use Mojang mappings.",
+        "A dash indicates that SimpleChat has no build for that Minecraft version and loader. "
+        "The `-beta` suffix denotes a NeoForge beta for a stable Minecraft release.",
         "",
-        "Исключены из сборок SimpleChat для Forge " + ", ".join(sorted(FORGE_EXCLUDED, key=numbers)) + ".",
+        "SimpleChat excludes Minecraft " + ", ".join(sorted(FORGE_EXCLUDED, key=numbers)) + " from its Forge builds.",
         "",
-        ("В [официальном каталоге Forge](https://files.minecraftforge.net/net/minecraftforge/forge/) "
-         "на момент составления матрицы отсутствуют выпуски для Minecraft " + ", ".join(missing_forge) + ". "
+        ("At the time this matrix was generated, the [official Forge catalog](https://files.minecraftforge.net/net/minecraftforge/forge/) "
+         "listed no releases for Minecraft " + ", ".join(missing_forge) + ". "
          if missing_forge else "") +
-        "Проверить закреплённые версии Forge и покрытие вне списка исключений можно командой "
-        "`python scripts/matrix.py check --forge` без изменения каталога.",
+        "Run `python scripts/matrix.py check --forge` to verify the pinned Forge versions "
+        "and coverage outside the exclusion list without modifying the catalog.",
         "",
         "| Minecraft | Java | Mappings | Fabric | Forge | NeoForge | Quilt |",
         "|---|---|---|---|---|---|---|",
@@ -428,31 +428,31 @@ def render(data, reports):
         lines.append("| " + " | ".join(values) + " |")
     lines.extend([
         "",
-        "## Проверки и необязательные интеграции",
+        "## Checks and Optional Integrations",
         "",
-        "✓ — проверка пройдена, ✗ — ошибка, · — проверка ещё не подтверждена. "
-        "JAR, сервер и чат проверяются без сторонних модов. "
-        "Для каждой интеграции указаны минимальная и последняя подходящие версии для конкретной цели. "
-        "В скобках — число версий, прошедших отдельный тест с двумя клиентами, и число профилей в каталоге. "
-        "В столбце «Вместе» показан отдельный запуск с минимальными версиями LuckPerms и FTB Teams. "
-        "Сверка файлов выполняется по хешам. [Как проверить интеграции](INTEGRATIONS.md).",
+        "✓ passed, ✗ failed, · unverified. "
+        "The JAR, server, and chat checks run without third-party mods. "
+        "Each integration lists the minimum and latest compatible versions for that target. "
+        "Counts in parentheses show how many versions passed their two-client test out of all profiles in the catalog. "
+        "The Together column shows a separate run with the minimum LuckPerms and FTB Teams versions installed together. "
+        "Files are verified by hash. [Integration guide](INTEGRATIONS.md).",
         "",
-        "«Нет профиля» означает, что для этой пары игры и загрузчика не найден проверяемый набор файлов и "
-        "адаптер исключён из JAR. «Несовместимо» отмечает воспроизведённую ошибку конкретных выпусков. "
-        "«Нет пары» означает, что совместный тест неприменим. "
-        "Для NeoForge используется порт Placeholder API NeoForge. На Quilt дополнительно проверяются "
-        "файлы PB4 для Fabric. Версии загрузчика и сигнатуры API проверяются отдельно. "
-        "[Причины пропусков и ограничения](INTEGRATIONS.md#почему-нет-галочки).",
+        "“No profile” means there is no verified set of integration files for the target, so the JAR excludes the adapter. "
+        "“Incompatible” marks a reproduced failure with specific releases. "
+        "“No pair” means the combined test does not apply. "
+        "NeoForge uses the Placeholder API NeoForge port. Quilt also tests PB4 files intended for Fabric. "
+        "Loader versions and API signatures are checked separately. "
+        "[Missing checks and limitations](INTEGRATIONS.md#why-a-check-is-missing).",
         "",
-        "Требования внешнего мода к клиенту указаны у конкретного выпуска. "
-        "† — синхронизация реестров Fabric API, ‡ — канал `luckperms:update` на Forge, "
-        "§ — каналы FTB Teams на NeoForge. Для промежуточных версий смотрите поле `client` "
-        "в выводе `python scripts/matrix.py integrations <id>`. "
-        "Колонка «Чат» показывает проверку чистого сервера с ванильным протоколом. "
-        "Клиенты работают без SimpleChat. Пометка `maven` означает, что файл FTB проверен отдельно "
-        "для этой версии игры без соответствующего тега на CurseForge.",
+        "Client requirements are listed per third-party mod release. "
+        "† denotes Fabric API registry sync, ‡ the Forge `luckperms:update` channel, "
+        "and § the NeoForge FTB Teams channels. For intermediate versions, check the `client` field "
+        "in `python scripts/matrix.py integrations <id>`. "
+        "The Chat column records a vanilla protocol test against a clean server. "
+        "The clients do not run SimpleChat. A `maven` label means the FTB file was verified separately "
+        "for that Minecraft version without a matching CurseForge tag.",
         "",
-        "| Цель | JAR | Сервер | Чат | Статус | LuckPerms | FTB Teams | Вместе | PB4 Placeholder API | Vanish |",
+        "| Target | JAR | Server | Chat | Status | LuckPerms | FTB Teams | Together | PB4 Placeholder API | Vanish |",
         "|---|---|---|---|---|---|---|---|---|---|",
     ])
     issues = {}
@@ -466,19 +466,19 @@ def render(data, reports):
             if row["profiles"].get(mod):
                 versions.append(integration_catalog.describe(data, row, result, mod))
             elif known_conflict(row, mod):
-                versions.append("[несовместимо](INTEGRATIONS.md#почему-нет-галочки)")
+                versions.append("[Incompatible](INTEGRATIONS.md#why-a-check-is-missing)")
             else:
-                versions.append("нет профиля")
+                versions.append("No profile")
         pair = all(row["profiles"].get(mod) for mod in integration_catalog.PAIR)
-        versions.insert(2, symbols[result.get("minimumPair")] if pair else "нет пары")
+        versions.insert(2, symbols[result.get("minimumPair")] if pair else "No pair")
         lines.append("| " + " | ".join([key, *marks, status(result), *versions]) + " |")
         if result.get("reason"):
             reason = " ".join(result["reason"].split()).replace("<", "&lt;").replace(">", "&gt;")
             issues.setdefault(reason, []).append(key)
     if issues:
-        lines.extend(["", "## Ограничения проверок", ""])
+        lines.extend(["", "## Verification Limitations", ""])
         lines.extend(f"- {', '.join(ids)} — {reason}" for reason, ids in issues.items())
-    lines.extend(["", "## Источники", ""])
+    lines.extend(["", "## Sources", ""])
     lines.extend(f"- [{name}]({url})" for name, url in data["sources"].items())
     return "\n".join(lines) + "\n"
 

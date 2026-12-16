@@ -27,7 +27,6 @@ REGISTRIES = {
     "neoforge-moddev": "https://maven.neoforged.net/releases/net/neoforged/moddev-gradle/maven-metadata.xml",
     "forgegradle": "https://plugins.gradle.org/m2/net/minecraftforge/gradle/net.minecraftforge.gradle.gradle.plugin/maven-metadata.xml",
     "renamer": "https://plugins.gradle.org/m2/net/minecraftforge/renamer/net.minecraftforge.renamer.gradle.plugin/maven-metadata.xml",
-    "foojay": "https://plugins.gradle.org/m2/org/gradle/toolchains/foojay-resolver/org.gradle.toolchains.foojay-resolver.gradle.plugin/maven-metadata.xml",
 }
 
 
@@ -61,9 +60,9 @@ def tools():
         changes = {key: value for key, value in zip(REGISTRIES, pool.map(latest, REGISTRIES))
                    if value != pins[key]}
     OUT.mkdir(parents=True, exist_ok=True)
-    lines = ["# Изменения инструментов сборки", ""]
+    lines = ["# Build Tool Updates", ""]
     for key, version in changes.items():
-        lines.append(f"- [{key}]({REGISTRIES[key]}) — закреплено {pins[key]}, стабильный канал {version}")
+        lines.append(f"- [{key}]({REGISTRIES[key]}) — pinned at {pins[key]}, latest stable version {version}")
     (OUT / "tools.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     (OUT / "tools.json").write_text(json.dumps(changes, indent=2) + "\n", encoding="utf-8")
     print(f"Checked {len(pins)} tools, {len(changes)} differences. See {OUT}/tools.md")
@@ -77,21 +76,21 @@ def prepare():
     changed = ci.changed(old, new)
     OUT.mkdir(parents=True, exist_ok=True)
     (OUT / "targets.json").write_text(json.dumps(changed, indent=2) + "\n", encoding="utf-8")
-    lines = ["# Minecraft, загрузчики и интеграции", ""]
+    lines = ["# Minecraft, Loaders, and Integrations", ""]
     previous = release.targets(old)
     additions = [v for v in new["releases"] if v not in old["releases"]]
     with_loader = {row["minecraft"] for row in new["targets"]}
     unavailable = [v for v in additions if v not in with_loader]
     (OUT / "unavailable.json").write_text(json.dumps(unavailable) + "\n", encoding="utf-8")
-    lines.append("Новые стабильные версии Minecraft — " + (", ".join(additions) or "нет"))
+    lines.append("New stable Minecraft releases — " + (", ".join(additions) or "none"))
     for key, row in changed.items():
         before = previous.get(key, {})
         details = [f"JDK {row['java']}", row["mappings"], row["artifact"]]
         for name, value in row.get("integrations", {}).items():
             if before.get("integrations", {}).get(name) != value:
-                details.append(f"{name} {value or 'нет'}")
+                details.append(f"{name} {value or 'unavailable'}")
             elif before.get("profiles", {}).get(name) != row.get("profiles", {}).get(name):
-                details.append(f"{name} — обновлены файлы или зависимости ({len(row['profiles'][name])} версий)")
+                details.append(f"{name} — updated files or dependencies ({len(row['profiles'][name])} versions)")
         lines.append(f"- {key} — " + ", ".join(details))
     (OUT / "changes.md").write_text("\n".join(lines) + "\n", encoding="utf-8")
     if os.environ.get("GITHUB_OUTPUT"):
@@ -107,7 +106,7 @@ def gh(*args):
 def save_body(channel, body):
     link = f"{os.environ['GITHUB_SERVER_URL']}/{os.environ['GITHUB_REPOSITORY']}/actions/runs/{os.environ['GITHUB_RUN_ID']}"
     path = OUT / (channel + "-body.md")
-    content = body[:60000] + f"\n\n[Проверки, логи и артефакты]({link})\n"
+    content = body[:60000] + f"\n\n[Checks, logs, and artifacts]({link})\n"
     path.write_text(content, encoding="utf-8")
     return str(path)
 
@@ -162,21 +161,21 @@ def push_candidate(base, body):
         gh("pr", "edit", str(pulls[0]["number"]), "--body-file", filename)
     else:
         gh("pr", "create", "--head", BRANCH, "--base", base, "--draft", "--body-file", filename,
-           "--title", "Обновление матрицы Minecraft и загрузчиков")
+           "--title", "Update the Minecraft and loader matrix")
 
 
 def result_summary(keys):
-    lines = ["", "## Проверенные комбинации", ""]
+    lines = ["", "## Verified Combinations", ""]
     failed = []
     for key in keys:
         path = Path("build/checked") / release.REPORTS / (key + ".json")
         row = json.loads(path.read_bytes()) if path.exists() else {}
         flags = ", ".join(f"{k}={row[k]}" for k in ("build", "startup", "functional") if k in row)
-        lines.append(f"- {key} — {flags or 'нет отчёта'}")
+        lines.append(f"- {key} — {flags or 'no report'}")
         if row.get("build") is not True or any(row.get(k) is False for k in ("startup", "functional")):
-            failed.append(f"{key}\n{row.get('reason') or 'Проверить логи запуска.'}")
+            failed.append(f"{key}\n{row.get('reason') or 'Check the run logs.'}")
     if failed:
-        lines.extend(["", "## Ошибки", ""])
+        lines.extend(["", "## Failures", ""])
         for detail in failed:
             lines.append("    " + detail[:1300].replace("\n", "\n    "))
     return "\n".join(lines), bool(failed)
@@ -188,19 +187,19 @@ def propose():
         raise ValueError("Proposal creation is restricted to the default branch workflow")
     OUT.mkdir(parents=True, exist_ok=True)
     if os.environ["DISCOVER_RESULT"] != "success":
-        issue("sources", "Ошибка получения метаданных", "Проверьте журнал задания discover и ответы официальных источников.")
+        issue("sources", "Metadata download failed", "Check the discover job log and the responses from official sources.")
     if (OUT / "upstream.json").exists():
         template = upstream.snapshot(OUT / "upstream.json")
         if template["head"] != template["base"]:
-            issue("template", "Обновление Stonecutter Mod Template", (OUT / "upstream.md").read_text(encoding="utf-8"))
+            issue("template", "Stonecutter Mod Template update", (OUT / "upstream.md").read_text(encoding="utf-8"))
     if (OUT / "tools.json").exists() and upstream.snapshot(OUT / "tools.json"):
-        issue("tools", "Обновления Gradle и плагинов", (OUT / "tools.md").read_text(encoding="utf-8"))
+        issue("tools", "Gradle and plugin updates", (OUT / "tools.md").read_text(encoding="utf-8"))
     if (OUT / "unavailable.json").exists():
         games = upstream.snapshot(OUT / "unavailable.json")
         if games:
-            issue("loaders", "Новые версии Minecraft без загрузчиков",
-                  "Пока нет подтверждённых комбинаций для " + ", ".join(games) +
-                  ". Проверка повторится по расписанию.")
+            issue("loaders", "New Minecraft releases without loaders",
+                  "No verified targets are available yet for " + ", ".join(games) +
+                  ". The scheduled job will check again.")
     if not (OUT / "targets.json").exists():
         return
     changes = upstream.snapshot(OUT / "targets.json")
@@ -209,13 +208,13 @@ def propose():
     checks, failed = result_summary(changes)
     summary = (OUT / "changes.md").read_text(encoding="utf-8") + "\n" + checks
     if os.environ["BUILD_RESULT"] != "success" or failed:
-        issue("matrix", "Требуется адаптация матрицы", "Проверка кандидата не прошла.\n\n" + summary)
+        issue("matrix", "The compatibility matrix needs changes", "Candidate verification failed.\n\n" + summary)
         return
-    summary += "\n\nПроверка матрицы, тесты ядра и сборка изменённых целей прошли. Неуказанные проверки сервера не запускались."
+    summary += "\n\nMatrix verification, core tests, and builds for the changed targets passed. Only the server checks listed above ran."
     try:
         push_candidate(base, summary)
     except (OSError, ValueError, subprocess.CalledProcessError) as exc:
-        issue("matrix", "Требуется адаптация матрицы", f"Не удалось обновить ветку или PR. Проверьте разрешения и конфликты.\n\n    {exc}\n\n" + summary)
+        issue("matrix", "The compatibility matrix needs changes", f"Could not update the branch or pull request. Check permissions and conflicts.\n\n    {exc}\n\n" + summary)
         raise
 
 

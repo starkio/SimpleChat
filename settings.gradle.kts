@@ -9,12 +9,14 @@ pluginManagement {
         maven("https://maven.minecraftforge.net/") { content { includeGroupByRegex("net[.]minecraftforge.*") } }
         maven("https://maven.kikugie.dev/snapshots") { content { includeGroupByRegex("dev[.]kikugie.*") } }
         maven("https://maven.kikugie.dev/releases") { content { includeGroupByRegex("dev[.]kikugie.*") } }
+        maven("https://maven-central.storage-download.googleapis.com/maven2") {
+            name = "MavenCentralMirror"
+        }
         gradlePluginPortal()
     }
 }
 
 plugins {
-    id("org.gradle.toolchains.foojay-resolver-convention") version "1.0.0"
     id("dev.kikugie.stonecutter") version "0.10-beta.1"
     id("dev.kikugie.loom-back-compat") version "0.4.1"
 }

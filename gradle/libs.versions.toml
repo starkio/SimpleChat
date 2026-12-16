@@ -4,7 +4,6 @@ loomx = "0.4.1"
 neoforge-moddev = "2.0.147"
 forgegradle = "7.0.42"
 renamer = "1.1.8"
-foojay = "1.0.0"
 mixin = "0.8.5"
 junit = "5.12.2"
 

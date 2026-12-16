@@ -1,65 +1,36 @@
-# Разработка
+# Development
 
-## Окружение
-
-Установите Git, **JDK 25** для Gradle и Python 3.10 или новее. Используйте Wrapper из репозитория. Сборка получает игровые и загрузочные библиотеки из официальных Maven-репозиториев, Gradle toolchains при необходимости находит Foojay. Для первого запуска нужны сеть и свободное место под кэши. Полная матрица занимает десятки гигабайт. Для ежедневной работы выбирайте одну цель.
-
-JDK, запускающий Gradle, и Java игрового процесса могут отличаться. Код компилируется JDK не ниже 17 с `--release` для соответствующей строки каталога. Для проверки релизного сервера выберите Java из [таблицы](COMPATIBILITY.md). В матричном запуске `scripts/ci.py` читает путь из `JAVA_HOME_<версия>_X64`. Для старых клиентов Linux и Windows по возможности используйте именно их целевой runtime.
-
-Для Forge 1.20.4 при выборе JDK 17 используйте 17.0.7 или новее в этой ветке. Для Gradle оставьте JDK 25.
-
-В PowerShell можно переключить JDK на время текущей сессии. Укажите каталог своего JDK.
-
-```powershell
-$env:JAVA_HOME = 'C:\Java\jdk-25'
-$env:Path = "$env:JAVA_HOME\bin;$env:Path"
-$env:PYTHONUTF8 = '1'
-.\gradlew.bat --version
-.\gradlew.bat test verifyMatrix
-.\gradlew.bat buildAndCollect '-Ptarget=1.20.1-fabric'
-.\gradlew.bat verifyRelease '-Ptarget=1.20.1-fabric'
-```
-
-В Linux задайте `JAVA_HOME` и добавьте `$JAVA_HOME/bin` в начало `PATH`. Если Python доступен как `python3`, задайте `export PYTHON=python3` для Gradle и используйте `python3` в командах ниже.
-
-Для Forge 1.20.4 используйте актуальный JDK 17, как минимум 17.0.7. На машине с несколькими JDK проверьте, какой `javac` выбирает Forge Mavenizer для самой игры. В 17.0.6 ошибка компилятора [JDK-8288130](https://bugs.openjdk.org/browse/JDK-8288130) может вызвать `invalid accessor method in record`. Обновите JDK, используемый Mavenizer. Для самого мода требуется обработчик аннотаций Mixin.
-
-Для Forge 50+ можно проверить сборку с полным окружением разработки ForgeGradle, передав `-PforgePatched=true` вместе с `-Ptarget`. Для штатной упаковки используются классы игры с официальными именами и модули FML той же версии. Мод не обращается к добавленным Forge членам классов Minecraft. Если такой вызов понадобится, перенесите его в адаптер и пересмотрите путь сборки.
-
-## Команды из корня
-
-| Задача | Команда |
-| --- | --- |
-| Список целей игры | `python scripts/matrix.py list --minecraft 1.20.1` |
-| Проверка каталога и согласованности таблицы | `./gradlew verifyMatrix` |
-| Тесты независимого ядра | `./gradlew test` |
-| Тесты скриптов | `python -m unittest discover -s scripts -p 'test_*.py'` |
-| Тесты с классами конкретной игры, сборка и проверка JAR | `./gradlew buildAndCollect -Ptarget=1.20.1-fabric` |
-| Все доступные загрузчики одной версии | `./gradlew buildAndCollect -Pminecraft=1.20.1` |
-| Все версии одного загрузчика | `./gradlew buildAndCollect -Ploader=quilt` |
-| Пересечение двух фильтров | `./gradlew buildAndCollect -Pminecraft=1.21.6 -Ploader=fabric` |
-| Все комбинации | `./gradlew buildAndCollect` |
-| Проверка собранной цели без публикации | `./gradlew verifyRelease -Ptarget=1.20.1-fabric` |
-| Проверка полной поставки | `./gradlew verifyRelease` |
-
-Флаг `-Ptarget` используется отдельно от фильтров. В PowerShell заключайте каждый параметр с `-P` в одинарные кавычки. Не запускайте одновременно сборку и тест сервера для одного JAR. На одной машине со стандартным кэшем Loom удобнее по очереди собирать Fabric и Quilt той же версии игры. В CI отдельные задания используют разные машины. `--offline` подходит для уже заполненного кэша Gradle. Загрузки сервера и обновление каталога требуют отдельного доступа к сети.
-
-## Dev-сервер
-
-В IntelliJ откройте корень Gradle с JVM 25. Версия исходного кода в системе контроля версий — `1.20.1-fabric`. Активный проект определяется в `.sc_active_version`, а разовый выбор через `-Ptarget` не требует переключения исходников.
+Install Git, Python 3.10+, and JDK 25. Run Gradle through the wrapper. Install the target toolchain shown in the [compatibility table](COMPATIBILITY.md), or JDK 17 for targets older than Java 17. Forge 1.20.4 needs JDK 17.0.7 or later within Java 17 to recompile Minecraft.
 
 ```sh
-./gradlew -Ptarget=1.20.1-fabric :1.20.1-fabric:runServer
+python scripts/matrix.py check
+python -m unittest discover -s scripts -p 'test_*.py'
+./gradlew test
+./gradlew buildAndCollect -Ptarget=1.20.1-fabric
 ```
 
-Рабочий каталог контрольной версии — `versions/1.20.1-fabric/run/`. Для локального запуска в `server.properties` укажите `server-ip=127.0.0.1`. После ознакомления и согласия с [EULA Minecraft](https://www.minecraft.net/eula) задайте `eula=true` в файле `eula.txt` этого сервера. После сообщения `Done` проверьте в консоли `simplechat`, затем выполните `stop`. Настройки и мир лежат в `run/` и не попадают в Git.
+In PowerShell, use `.\gradlew.bat` and quote arguments such as `'-Ptarget=1.20.1-fabric'`. Use `-Pminecraft=1.20.1` to build every loader for that version. Omitting both selectors builds the full matrix. JARs go to `dist/`.
 
-## Проверка релизного файла
+## Source and build layout
 
-Соберите выбранную цель. После принятия EULA установите для своего процесса `MINECRAFT_EULA=true` и запустите `python scripts/smoke.py 1.20.1-fabric` с соответствующей Java. В PowerShell переменная задаётся как `$env:MINECRAFT_EULA = 'true'`. Это отдельный прогон со своим временным миром и портом на 127.0.0.1. Для Quilt именно этот путь использует настоящий Quilt Loader. Для Forge и NeoForge скрипт проверяет контрольную сумму официального установщика и запускает его внутри временного каталога. Встроенная проверка двух обычных клиентов работает для протоколов, перечисленных в `CHAT_PROTOCOLS`. Другие протоколы получают только отметку успешного старта и перезагрузки конфигурации. Не переносите параметры локальных офлайн-профилей на публичный сервер.
+- `src/main/java` holds the shared sources. Stonecutter generates sources for the selected target from this tree. The baseline in `.sc_active_version` is Fabric 1.20.1. Edit shared sources rather than generated files in `versions/<id>/`.
+- `platform/` contains loader entry points, `compat/` handles Minecraft API differences, and `chat/`, `config/`, and `formatting/` hold the shared logic.
+- [versions/matrix.json](../versions/matrix.json) defines the targets and integration profiles. `settings.gradle.kts` selects the loader build script. `build-logic/artifact.py` generates loader metadata and validates the packaged JAR.
+- For a new game or loader, pin its coordinates and JDK, check the loader entry point, mixin targets and remapping, and update the matrix. Run `python scripts/matrix.py refresh` and review the diff before building the changed targets. Preserve the active baseline and confirm that a vanilla client can connect to the packaged server mod.
+- Dependency update proposals come from `scripts/maintenance.py`. Review the pinned Gradle and plugin updates separately from game support. The Stonecutter template reference and license are in `.upstream/`.
 
-`python scripts/ci.py build 1.20.1-fabric 1.20.1-quilt` выполняет всю последовательность CI для указанных целей, включая smoke при наличии согласия. Журнал сборки и JSON каждой цели находятся в `build/reports/compatibility/`, лог сервера — в `build/smoke/`. Для проверки интеграций с реальными модами используйте [отдельный сценарий](INTEGRATIONS.md).
+## Verifying a release JAR
 
-## Отчёты
+After accepting the [Minecraft EULA](https://www.minecraft.net/eula) for the test environment, set `MINECRAFT_EULA=true` and run the smoke test with the target's Java runtime.
 
-Для временного просмотра используйте `python scripts/matrix.py docs --reports build/reports/compatibility --output build/reports/compatibility.md`. Перед записью результатов проверьте, что версия, хеш и координаты соответствуют текущей сборке. Уберите из описаний сбоев приватные пути, сохранив причину и необходимое действие. Выполните `python scripts/matrix.py docs --reports build/reports/compatibility --record`, затем `python scripts/matrix.py check`. Зафиксированные результаты отражают состоявшуюся проверку. Проверка релиза отдельно требует актуальные JAR и отчёты в текущем запуске.
+```sh
+python scripts/smoke.py 1.20.1-fabric
+python scripts/integration_smoke.py 1.20.1-fabric --clean
+./gradlew verifyRelease -Ptarget=1.20.1-fabric
+```
+
+The smoke test starts a temporary server on loopback. It verifies startup, reload, and chat with two unmodded clients on supported protocols. It uses offline profiles. A successful build, a server startup, and a successful chat test are separate results. Optional integration profiles and commands are in the [integration guide](INTEGRATIONS.md).
+
+Use `./gradlew -Ptarget=1.20.1-fabric :1.20.1-fabric:runServer` for a development server. Its working directory is `versions/1.20.1-fabric/run/`.
+
+Reports live under `build/reports/`. Use `python scripts/matrix.py docs --reports build/reports/compatibility --record` to record verified results for the current JAR hashes. Follow the [release checklist](RELEASING.md) to publish.

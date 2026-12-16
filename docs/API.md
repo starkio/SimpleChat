@@ -1,10 +1,10 @@
-# API SimpleChat 2
+# SimpleChat 2 API
 
-Публичные точки расширения находятся в пакетах `me.vetustus.server.simplechat.api.event` и `me.vetustus.server.simplechat.api`. Код использует имена Mojang. Для проекта с Yarn потребуется обычное преобразование имён под выбранные mappings. Подключайте JAR той же версии Minecraft и того же загрузчика. Если ваша интеграция необязательна, загружайте класс с обращениями к этому API только при наличии мода `simplechat`.
+The public API lives in `me.vetustus.server.simplechat.api.event` and `me.vetustus.server.simplechat.api`. SimpleChat uses Mojang mappings. If your project uses Yarn, remap the dependency to your mappings. Use the JAR for the same Minecraft version and loader as your add-on. If your integration is optional, load classes that reference this API only when `simplechat` is installed.
 
-## Обработка сообщения
+## Message handling
 
-Регистрируйте обработчик один раз при инициализации. Обработчик получает отправителя и текущий текст до разбора канала, включая возможный префикс `!` или `#`. Изменение префикса меняет адресатов. Если задача сводится к оформлению, безопаснее использовать плейсхолдер.
+Register your listener once during initialization. It receives the sender and the current message before SimpleChat selects a channel. The text may start with `!` or `#`. Changing that prefix can change who receives the message. Use a placeholder for formatting changes that should leave routing intact.
 
 ```java
 import me.vetustus.server.simplechat.api.event.PlayerChatCallback;
@@ -15,7 +15,7 @@ PlayerChatCallback listener = (player, text) -> {
     if (text.trim().isEmpty()) {
         result.setCancelled(true);
     } else if (text.equals("Hello!")) {
-        result.setMessage("Привет!");
+        result.setMessage("Welcome!");
     }
     return result;
 };
@@ -23,17 +23,17 @@ PlayerChatCallback listener = (player, text) -> {
 PlayerChatCallback.EVENT.register(listener);
 ```
 
-- Методы `getPlayer()`, `getMessage()`, `setMessage(String)`, `isCancelled()` и `setCancelled(boolean)` сохранены. `null` вместо текста превращается в пустую строку.
-- Слушатели вызываются в порядке регистрации. Каждый получает изменённый предыдущим слушателем текст. Отправитель всегда остаётся исходным.
-- Отмена останавливает цепочку. Если обработчик вернул `null`, выбросил `RuntimeException` или `LinkageError`, SimpleChat записывает предупреждение и отменяет сообщение. Это защищает от непреднамеренной рассылки при сбое модуля модерации.
-- Список обработчиков фиксируется на время вызова. Для отписки передайте **тот же экземпляр** в `PlayerChatCallback.EVENT.unregister(listener)`. Изменения подписок действуют со следующего сообщения.
-- Не запускайте в обработчике длительные операции, запросы к сети и хранилищам. Не отправляйте сообщение повторно из обработчика, если его уже доставляет SimpleChat.
+- `getPlayer()`, `getMessage()`, `setMessage(String)`, `isCancelled()`, and `setCancelled(boolean)` are still available. A `null` message becomes an empty string.
+- Listeners run in registration order. Each receives the previous listener’s edited text and the original sender.
+- Cancelling the message stops the chain. If a listener returns `null` or throws a `RuntimeException` or `LinkageError`, SimpleChat logs a warning and cancels delivery.
+- SimpleChat takes a snapshot of listeners for each invocation. Pass the **same instance** to `PlayerChatCallback.EVENT.unregister(listener)` to unsubscribe. Changes take effect with the next message.
+- Keep network and storage operations off the server thread. SimpleChat handles delivery for accepted messages.
 
-Привычная запись `PlayerChatCallback.EVENT.register(...)` сохранена. Тип статического поля `EVENT` изменился с Fabric `Event` на `PlayerChatCallback.Event`. Потребуется пересборка модов, скомпилированных для 1.x. Код с фазами Fabric Event или с явным приведением к `Event<PlayerChatCallback>` нужно перевести на регистрацию в желаемом порядке. Старое имя класса игрока `ServerPlayerEntity` в Yarn соответствует `ServerPlayer` в Mojang mappings.
+The call `PlayerChatCallback.EVENT.register(...)` is unchanged. The static field `EVENT` now has type `PlayerChatCallback.Event`. Rebuild add-ons compiled against 1.x. If you used Fabric event phases or cast the event to `Event<PlayerChatCallback>`, register the listeners in the order you want them to run. Yarn’s `ServerPlayerEntity` corresponds to `ServerPlayer` in Mojang mappings.
 
-## Передача в Discord
+## Discord bridges
 
-Для моста на любом загрузчике зарегистрируйте обработчик после доставки. Он получит текст без префикса канала и оформления.
+On any loader, register a listener for the event fired after delivery. It receives the text with the channel prefix and template formatting removed.
 
 ```java
 import me.vetustus.server.simplechat.api.event.GlobalChatCallback;
@@ -42,11 +42,13 @@ Runnable unsubscribe = GlobalChatCallback.EVENT.register((sender, text) ->
         bridge.enqueue(sender.getUUID(), text));
 ```
 
-Здесь `bridge` — очередь вашего мода. Выполняйте сетевые запросы вне серверного потока. При остановке вызовите `unsubscribe.run()`. Событие получает только доставленные сообщения, которые до и после обработчиков относились к глобальному каналу. Отменённые и скрытые сообщения, текст с применённым фильтром, локальный и мировой чат исключены.
+Here, `bridge` is your add-on’s queue. Send network requests off the server thread and call `unsubscribe.run()` when shutting down. Both the original and the final routing must be global. The event excludes cancelled, hidden, and filtered messages, as well as local and world chat.
 
-На Fabric и Quilt начиная с 1.19.1 при наличии Fabric Message API SimpleChat также передаёт итоговую глобальную строку в `ServerMessageEvents.CHAT_MESSAGE` без подписи. Используйте один из двух способов подписки во избежание дублей. `PlayerChatCallback` и `ALLOW_CHAT_MESSAGE` предназначены для модерации и видят входящий текст до рассылки. Сторонние плагины, читающие эти события, пакеты или логи самостоятельно, должны фильтровать каналы у себя.
+On Fabric and Quilt 1.19.1 or later with Fabric Message API installed, SimpleChat also sends the final unsigned global text to `ServerMessageEvents.CHAT_MESSAGE`. Subscribe through one interface to avoid duplicates. `PlayerChatCallback` and `ALLOW_CHAT_MESSAGE` are moderation hooks that see incoming text before delivery. Bridges that read those hooks, packets, or logs directly need their own channel filtering.
 
-## Собственные плейсхолдеры
+Minecraft still validates incoming chat packets. SimpleChat delivers the formatted result as a server message without the player's signature. The original signed text is kept out of local and world chat broadcasts.
+
+## Custom placeholders
 
 ```java
 import me.vetustus.server.simplechat.api.Placeholders;
@@ -54,31 +56,31 @@ import me.vetustus.server.simplechat.api.Placeholders;
 Runnable remove = Placeholders.register("my_mod:rank", player -> "VIP");
 ```
 
-Добавьте `%my_mod:rank%` в шаблон сообщения в `config/simplechat.json`. Команда `/simplechat` применит обновления. Для отписки вызовите `remove.run()`. Ключ регистрируется без знаков процента, допускает строчные латинские буквы, цифры и символы `_`, `.`, `/`, `-`. Можно добавить одно двоеточие между пространством имён и именем. Повторная регистрация, попытка заменить встроенный ключ или неверное имя вызывают `IllegalArgumentException`.
+Add `%my_mod:rank%` to a message template in `config/simplechat.json` and run `/simplechat`. Call `remove.run()` to unregister. Register keys without the percent signs. Use lowercase Latin letters, digits, or the characters `_`, `.`, `/`, and `-`. A single colon can separate a namespace from the key. Duplicate registrations, attempts to replace built-in keys, and invalid names throw `IllegalArgumentException`.
 
-Результат обработчика вставляется как текст без повторного разбора шаблона. Если результат равен `null`, подставляется пустая строка. При повторе одного ключа в шаблоне обработчик вызывается один раз.
+A callback’s output is inserted as plain text in a single pass. A return value of `null` inserts an empty string. A callback runs once per template even if the same key appears multiple times.
 
-| Ключ в шаблоне | Источник |
+| Template key | Source |
 | --- | --- |
-| `%player%`, `%player:name%` | Имя отправителя и точка привязки действия `nickname_click_action` |
-| `%message%` | Текст после обработки выбранного префикса |
-| `%ftbteams:team%` | Название команды FTB Teams, кроме персональной |
-| `%luckperms:primary_group_name%` | Основная группа LuckPerms |
-| `%luckperms:prefix%`, `%luckperms:suffix%` | Метаданные пользователя LuckPerms |
-| `%namespace:key%`, `%namespace:key аргумент%` | Дополнительные плейсхолдеры PB4 Placeholder API при наличии совместимой версии |
+| `%player%`, `%player:name%` | Sender’s name. The `nickname_click_action` applies here |
+| `%message%` | Message text after the channel prefix is handled |
+| `%ftbteams:team%` | FTB Teams team name, excluding personal teams |
+| `%luckperms:primary_group_name%` | Primary LuckPerms group |
+| `%luckperms:prefix%`, `%luckperms:suffix%` | LuckPerms user metadata |
+| `%namespace:key%`, `%namespace:key argument%` | Extra placeholders from a compatible PB4 Placeholder API installation |
 
-Зарегистрированный ключ SimpleChat имеет приоритет перед одноимённым ключом PB4. Внешнему API передаётся только один токен шаблона. Компонент сохраняет оформление. Для ключей LuckPerms и FTB Teams есть прямой обработчик на случай отсутствия подстановки PB4. Без провайдеров эти значения пусты. Неизвестный ключ остаётся в тексте. Старые имена `%ftbteam%`, `%lp_group%`, `%lp_prefix%` и `%lp_suffix%` распознаются для совместимости.
+A key registered in SimpleChat takes precedence over a PB4 key of the same name. SimpleChat passes one template token to PB4 at a time and preserves component formatting. LuckPerms and FTB Teams keys have direct fallbacks if PB4 does not resolve them. They expand to empty text when the corresponding provider is absent. Other unknown keys stay visible. The legacy names `%ftbteam%`, `%lp_group%`, `%lp_prefix%`, and `%lp_suffix%` are still recognized.
 
-Вспомогательные классы `LuckPermsIntegration` и `FTBTeamsIntegration` стали внутренними. Вместо прямого обращения к ним используйте встроенные плейсхолдеры либо официальный API соответствующего мода.
+`LuckPermsIntegration` and `FTBTeamsIntegration` are internal. Use the built-in placeholders or the corresponding mod’s official API.
 
-## Оформление
+## Formatting
 
-В шаблонах разрешены цветовые коды `&0`–`&f`, стили `&k`–`&o`, сброс `&r`, эквивалентные коды с `§` и цвета RGB в формах `&#12ABEF` и `&x&1&2&A&B&E&F`. Поддерживаются парные теги с именами цветов Minecraft, например `<red>…</red>` и `<#12ABEF>…</#12ABEF>`, теги `bold`, `italic`, `underlined`, `strikethrough`, `obfuscated` и одиночный `<reset>`. Полный язык тегов PB4 не реализован. В исторических поставляемых шаблонах использовались коды с `&`.
+Templates support color codes `&0`–`&f`, style codes `&k`–`&o`, `&r` for reset, the equivalent `§` codes, and RGB forms such as `&#12ABEF` and `&x&1&2&A&B&E&F`. They also support paired Minecraft color tags such as `<red>…</red>` and `<#12ABEF>…</#12ABEF>`, paired style tags `bold`, `italic`, `underlined`, `strikethrough`, and `obfuscated`, and the standalone `<reset>` tag. The full PB4 tag language is outside this syntax. Older bundled templates used `&` codes.
 
-В значениях LuckPerms распознаются коды оформления, затем восстанавливается стиль шаблона. Текст игрока не обрабатывается как шаблон. Введённые игроком коды с `&` остаются текстом. Символ `§` в подставляемом сообщении заменяется на `&`, чтобы клиент не применил цвет. Клик по имени только подставляет строку в поле ввода. `%message%` в ней не раскрывается.
+SimpleChat parses formatting in LuckPerms values and restores the template’s style afterward. Player messages stay plain text. A `§` from a player’s message becomes `&` before insertion so the client leaves it unformatted. Clicking a name fills the chat input without sending it. The click action never expands `%message%`.
 
-## Снимки настроек
+## Configuration snapshots
 
-Для внутренней маршрутизации `ConfigStore.current()` возвращает неизменяемый `ChatConfig`. Успешный `load()` заменяет его целиком. При ошибке чтения или валидации предыдущий снимок остаётся активным, а файл не заменяется значениями по умолчанию. Если файл непригоден при самом первом запуске, в памяти остаются стандартные настройки. Миграция добавляет пропущенные параметры и сохраняет исходный файл рядом под именем `simplechat.json.<id>.bak`. Неизвестные поля сохраняются.
+`ConfigStore.current()` returns an immutable `ChatConfig` for routing. A successful `load()` replaces the entire snapshot. If reading or validation fails, the previous settings stay active and the file is preserved. If the file is invalid at the first startup, built-in defaults are used in memory. Migration adds missing settings, preserves unknown fields, and saves the original as `simplechat.json.<id>.bak`.
 
-`getRadius()` возвращает радиус в блоках. Метод `getChatRange()` возвращает квадрат расстояния как `long`, чтобы избежать переполнения `int` на больших радиусах. Старый код, который явно присваивал результат переменной `int`, нужно обновить.
+`getRadius()` returns the radius in blocks. `getChatRange()` returns the squared distance as a `long` to avoid overflow at large radii. Update old code that assigned the result to an `int`.

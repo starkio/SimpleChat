@@ -1,53 +1,53 @@
 # SimpleChat 2
 
-Серверный чат для Minecraft Java Edition. Пишите как обычно, чтобы общаться с игроками рядом, или начните сообщение с `!`, чтобы написать всему серверу.
+Server-side chat for Minecraft Java Edition. Talk to players nearby or start a message with `!` to reach the whole server.
 
-[Modrinth](https://modrinth.com/mod/O2DN3m2D) · [GitHub Releases](https://github.com/starkio/SimpleChat/releases) · [Совместимые версии](docs/COMPATIBILITY.md) · [Настройки по умолчанию](src/main/resources/simplechat.json)
+[Modrinth](https://modrinth.com/mod/O2DN3m2D) · [GitHub Releases](https://github.com/starkio/SimpleChat/releases) · [Compatibility](docs/COMPATIBILITY.md) · [Default settings](src/main/resources/simplechat.json)
 
-## Установка
+## Installation
 
-1. Выберите JAR под версию Minecraft и загрузчик сервера (Fabric, Quilt, Forge или NeoForge).
-2. Остановите сервер, положите JAR в `mods/` и запустите сервер. При обновлении замените старый JAR.
-3. Измените `config/simplechat.json` и выполните `/simplechat reload`. При ошибке сохранятся последние рабочие настройки.
+1. Choose the JAR for your Minecraft version and server loader (Fabric, Quilt, Forge, or NeoForge).
+2. Stop the server, put the JAR in `mods/`, and restart it. When upgrading, replace the previous JAR.
+3. Edit `config/simplechat.json` and run `/simplechat reload`. If the file contains an error, the server keeps using the last working settings.
 
-На выделенном сервере игрокам устанавливать мод не нужно. Для одиночной игры положите JAR в `mods/` клиента.
+Players can join a dedicated server without installing the mod. For singleplayer, put the JAR in your client’s `mods/` folder.
 
-## Каналы
+## Chat channels
 
-| Пример | Канал | Кто увидит сообщение | Настройка |
+| Example | Channel | Who can see it | Setting |
 | --- | --- | --- | --- |
-| `Привет!` | Локальный | Игроки в радиусе 100 блоков в том же измерении | `enable_local_chat` |
-| `!Кто идёт в Энд?` | Глобальный | Весь сервер | `enable_global_chat` |
-| `#Кто видел крепость?` | Мировой | Все игроки в вашем измерении | `enable_world_chat` |
+| `Anyone nearby?` | Local | Players within 100 blocks in the same dimension | `enable_local_chat` |
+| `!Anyone heading to the End?` | Global | Everyone on the server | `enable_global_chat` |
+| `#Has anyone found a fortress?` | World | Everyone in your dimension | `enable_world_chat` |
 
-Локальный и глобальный чаты включены по умолчанию. Чтобы писать через `#`, задайте `"enable_world_chat": true`.
+Local and global chat are enabled by default. To use `#`, set `"enable_world_chat": true`.
 
-## Настройки
+## Settings
 
-- `default_chat` — канал без префикса. Выберите `local` (по умолчанию), `global` или `world`.
-- `chat_range` — радиус локального чата в блоках.
-- `nickname_click_action` — команда, которую клик по нику подставляет в строку ввода. По умолчанию `"/msg %player% "`.
-- `no_players_nearby_text` — подсказка в чате, если рядом никого нет.
+- `default_chat` selects the channel for messages without a prefix. Choose `local` (default), `global`, or `world`.
+- `chat_range` sets the local chat radius in blocks.
+- `nickname_click_action` sets what clicking a name puts in the chat input. The default is `"/msg %player% "`.
+- `no_players_nearby_text` sets the message shown when nobody nearby receives your local message.
 
-Чтобы отключить клик или подсказку, укажите `""` в соответствующем поле.
+Set either of the last two fields to `""` to turn it off.
 
-## Команды и права
+## Commands and permissions
 
-| Действие | Право LuckPerms | По умолчанию |
+| Action | LuckPerms permission | Default |
 | --- | --- | --- |
-| Перечитать настройки — `/simplechat` или `/simplechat reload` | `simplechat.reload` | Оператор уровня 1+ |
-| Очистить экран чата у всех — `/simplechat clear` | `simplechat.clear` | Оператор уровня 2+ |
-| Писать в чат | `simplechat.use` | Все |
-| Писать в выбранный канал | `simplechat.chat.local`, `simplechat.chat.global`, `simplechat.chat.world` | Все |
+| Reload settings with `/simplechat` or `/simplechat reload` | `simplechat.reload` | Operator level 1+ |
+| Clear the visible chat with `/simplechat clear` | `simplechat.clear` | Operator level 2+ |
+| Send chat messages | `simplechat.use` | Everyone |
+| Send messages in a specific channel | `simplechat.chat.local`, `simplechat.chat.global`, `simplechat.chat.world` | Everyone |
 
-Для отправки нужны общее право и право канала. Запрет в LuckPerms действует и для операторов. После очистки старые сообщения остаются в истории клиента.
+Sending requires both the general permission and the channel permission. An explicit LuckPerms denial also applies to operators. Clearing the chat leaves the client’s history intact.
 
-## Оформление и интеграции
+## Formatting and integrations
 
-Пример `local_chat_format` — `&7[Л] &f%player%&7: &f%message%`. [Цвета и теги](docs/API.md#оформление) работают в шаблонах. Сообщения игроков остаются обычным текстом.
+Try `&7[Local] &f%player%&7: &f%message%` for `local_chat_format`. Color codes and tags work in templates. Player messages remain plain text. [Formatting reference](docs/API.md#formatting)
 
-По желанию подключите [LuckPerms, FTB Teams, PB4 Placeholder API или Vanish](docs/INTEGRATIONS.md). В [событие для мостов в Discord](docs/API.md#передача-в-discord) попадают только глобальные сообщения.
+LuckPerms, FTB Teams, PB4 Placeholder API, and Vanish are optional. The event for Discord bridges carries eligible global messages only. [Integration guide](docs/INTEGRATIONS.md) · [Discord bridge API](docs/API.md#discord-bridges)
 
-[Сборка](docs/DEVELOPMENT.md) · [API](docs/API.md) · [Обработка чата](docs/CHAT.md) · [Лицензия MIT](LICENSE)
+[Build from source](docs/DEVELOPMENT.md) · [API](docs/API.md) · [MIT License](LICENSE)
 
-Для сборки использован [Stonecutter Mod Template](https://github.com/rotgruengelb/stonecutter-mod-template/tree/7fcba22af750ead7c2c520e5b101454ccf239a5f) ([лицензия](.upstream/LICENSE)).
+The build uses [Stonecutter Mod Template](https://github.com/rotgruengelb/stonecutter-mod-template/tree/7fcba22af750ead7c2c520e5b101454ccf239a5f) ([license](.upstream/LICENSE)).

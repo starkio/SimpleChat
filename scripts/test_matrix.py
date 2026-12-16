@@ -121,9 +121,10 @@ class CatalogTests(unittest.TestCase):
         lines = matrix.render(data, {}).splitlines()
         for target in data["targets"]:
             row = next(line for line in lines if line.startswith(f"| {target['id']} |"))
-            self.assertIn("[несовместимо]" if target["minecraft"] == "1.19" else "нет профиля",
+            self.assertIn("[Incompatible]" if target["minecraft"] == "1.19" else "No profile",
                           row.split("|")[10])
-        self.assertIn("1.20.5", next(line for line in lines if line.startswith("Исключены из сборок")))
+        excluded = next(line for line in lines if line.startswith("SimpleChat excludes Minecraft "))
+        self.assertIn("1.20.5", excluded)
 
     def test_conflicts_are_specific_to_the_tested_loader_and_provider(self):
         def conflict(game, loader, mod="ftbteams"):
@@ -162,7 +163,7 @@ class CatalogTests(unittest.TestCase):
             matrix.preserve_results(old, new)
 
     def test_results_distinguish_build_launch_and_functionality(self):
-        self.assertEqual(matrix.status({}), "Не проверено")
+        self.assertEqual(matrix.status({}), "Not verified")
         self.assertEqual(matrix.status({"build": False}), "Blocked")
         self.assertEqual(matrix.status({"build": True}), "Build passed")
         self.assertEqual(matrix.status({"build": True, "startup": True}), "Server startup passed")
@@ -173,7 +174,7 @@ class CatalogTests(unittest.TestCase):
             path.write_text(json.dumps(dict(id=key, build=True, startup=True, functional=True)), encoding="utf-8")
             reports = matrix.read_reports(self.catalog, Path(d))
             self.assertIn("Functional tests passed", matrix.render(self.catalog, reports))
-            self.assertIn(f"| Всего | {len(self.catalog['targets'])} | 1 | 1 | 1 |", matrix.render(self.catalog, reports))
+            self.assertIn(f"| Total | {len(self.catalog['targets'])} | 1 | 1 | 1 |", matrix.render(self.catalog, reports))
             for bad in (dict(id=key, build="true"), dict(id=key, build=False, functional=True),
                         dict(id=key, build=True, startup=False, functional=True),
                         dict(id=key, build=True, sha256="incomplete"), dict(id="other", build=True)):

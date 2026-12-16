@@ -63,7 +63,7 @@ def check(checkout=None):
     extra = sorted(versions(repo, head) - versions(repo, base))
     details = {"base": base, "head": head, "versions": extra, "infrastructure": files, "clean": []}
     report = ["# Stonecutter Mod Template", "", f"[{base[:12]} → {head[:12]}]({REPOSITORY}/compare/{base}...{head})",
-              "", "Новые версии в шаблоне — " + (", ".join(extra) or "нет"), ""]
+              "", "New versions in the template — " + (", ".join(extra) or "none"), ""]
     diff = bytearray()
     proposed = bytearray()
     for path in files:
@@ -72,15 +72,15 @@ def check(checkout=None):
         result = subprocess.run(["git", "apply", "--check", "--whitespace=nowarn", "-"],
                                 input=patch, capture_output=True)
         if result.returncode:
-            report.append(f"- {path} — требуется ручной перенос")
+            report.append(f"- {path} — requires manual integration")
         else:
             details["clean"].append(path)
             proposed.extend(patch)
-            report.append(f"- {path} — контекст совпал")
+            report.append(f"- {path} — patch context matches")
     if not files:
-        report.append("Изменений в файлах инфраструктуры нет.")
-    report += ["", "В артефакте maintenance находятся infrastructure.diff и candidate.patch.",
-               "Проверено только совпадение контекста Git. Перед обновлением нужны ревью и полная сборка."]
+        report.append("No changes to infrastructure files.")
+    report += ["", "The maintenance artifact contains `infrastructure.diff` and `candidate.patch`.",
+               "This check covers Git patch context. Review the changes and run a full build before updating."]
     (OUT / "infrastructure.diff").write_bytes(diff)
     (OUT / "candidate.patch").write_bytes(proposed)
     (OUT / "upstream.json").write_text(json.dumps(details, indent=2) + "\n", encoding="utf-8")
