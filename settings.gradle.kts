@@ -2,7 +2,25 @@ import groovy.json.JsonSlurper
 
 // Adapted from stonecutter-mod-template (see .upstream/).
 pluginManagement {
+    val stonecutterRepository = providers.environmentVariable("SIMPLECHAT_STONECUTTER_REPOSITORY").orNull
+    if (stonecutterRepository != null) {
+        resolutionStrategy.eachPlugin {
+            if (requested.id.id == "dev.kikugie.stonecutter") {
+                useModule("dev.kikugie:stonecutter:${requested.version}")
+            }
+        }
+    }
     repositories {
+        if (stonecutterRepository != null) {
+            exclusiveContent {
+                forRepository {
+                    maven(uri(stonecutterRepository)) {
+                        metadataSources { artifact() }
+                    }
+                }
+                filter { includeModule("dev.kikugie", "stonecutter") }
+            }
+        }
         mavenCentral()
         maven("https://maven.fabricmc.net/") { content { includeGroupByRegex("net[.]fabricmc.*") } }
         maven("https://maven.neoforged.net/releases/") { content { includeGroupByRegex("net[.]neoforged.*") } }

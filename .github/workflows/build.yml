@@ -66,13 +66,35 @@ jobs:
         with:
           candidate: ${{ inputs.candidate || false }}
       - run: python -m unittest discover -s scripts -p 'test_*.py' -v
+      - name: Fetch and verify the pinned Stonecutter plugin
+        shell: bash
+        run: |
+          version="$(sed -n 's/^stonecutter = "\([^"]*\)"$/\1/p' gradle/libs.versions.toml)"
+          root="$RUNNER_TEMP/simplechat-gradle-cache/stonecutter"
+          coordinate="dev/kikugie/stonecutter/$version"
+          filename="stonecutter-$version.jar"
+          checksum="$PWD/gradle/stonecutter.sha256"
+          mkdir -p "$root/$coordinate"
+          for repository in https://plugins.gradle.org/m2 https://maven.kikugie.dev/releases; do
+            if curl --fail --silent --show-error --location \
+                --connect-timeout 8 --max-time 40 --retry 2 --retry-all-errors \
+                "$repository/$coordinate/$filename" -o "$root/$coordinate/$filename" &&
+                (cd "$root/$coordinate" && sha256sum --check "$checksum"); then
+              echo "SIMPLECHAT_STONECUTTER_REPOSITORY=$root" >> "$GITHUB_ENV"
+              exit 0
+            fi
+          done
+          echo "::error::Failed to fetch the pinned Stonecutter $version JAR"
+          exit 1
       - run: ./gradlew test --no-daemon --stacktrace --console=plain
       - name: Package shared Gradle dependencies
         shell: bash
         run: |
           gradle_home="${GRADLE_USER_HOME:-$HOME/.gradle}"
           tar --exclude='*.lock' --exclude='gc.properties' \
-            -C "$gradle_home/caches" -czf "$RUNNER_TEMP/gradle-dependencies.tar.gz" modules-2
+            -czf "$RUNNER_TEMP/gradle-dependencies.tar.gz" \
+            -C "$gradle_home/caches" modules-2 \
+            -C "$RUNNER_TEMP/simplechat-gradle-cache" stonecutter
       - uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6.0.0
         with:
           name: gradle-dependencies
@@ -113,6 +135,7 @@ jobs:
         run: |
           export GRADLE_RO_DEP_CACHE="$RUNNER_TEMP/simplechat-gradle-cache"
           tar -xzf "$GRADLE_RO_DEP_CACHE/gradle-dependencies.tar.gz" -C "$GRADLE_RO_DEP_CACHE"
+          export SIMPLECHAT_STONECUTTER_REPOSITORY="$GRADLE_RO_DEP_CACHE/stonecutter"
           read -ra ids <<< "$TARGETS"
           python scripts/ci.py build "${ids[@]}"
       - name: Test combined LuckPerms and FTB Teams, then PB4 on Fabric 1.20.1
