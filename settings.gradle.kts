@@ -7,7 +7,12 @@ pluginManagement {
         maven("https://maven.fabricmc.net/") { content { includeGroupByRegex("net[.]fabricmc.*") } }
         maven("https://maven.neoforged.net/releases/") { content { includeGroupByRegex("net[.]neoforged.*") } }
         maven("https://maven.minecraftforge.net/") { content { includeGroupByRegex("net[.]minecraftforge.*") } }
-        maven("https://maven.kikugie.dev/snapshots") { content { includeGroupByRegex("dev[.]kikugie.*") } }
+        gradlePluginPortal {
+            content {
+                includeGroup("dev.kikugie.stonecutter")
+                includeModule("dev.kikugie", "stonecutter")
+            }
+        }
         maven("https://maven.kikugie.dev/releases") { content { includeGroupByRegex("dev[.]kikugie.*") } }
         maven("https://maven-central.storage-download.googleapis.com/maven2") {
             name = "MavenCentralMirror"
@@ -17,7 +22,7 @@ pluginManagement {
 }
 
 plugins {
-    id("dev.kikugie.stonecutter") version "0.10-beta.1"
+    id("dev.kikugie.stonecutter") version "0.10.1"
     id("dev.kikugie.loom-back-compat") version "0.4.1"
 }
 
