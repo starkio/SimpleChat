@@ -489,8 +489,12 @@ class Sandbox(unittest.TestCase):
                 ci.build_gradle(args, 10, log, offline=False)
             self.assertEqual(run.call_count, 2)
             retry = run.call_args
-            self.assertEqual(retry.args[0], args + ["--refresh-dependencies"])
+            self.assertEqual(retry.args[0], args)
             self.assertEqual(retry.kwargs["env"]["SIMPLECHAT_MAVEN_MIRROR"], "central")
+            plugin_error = ci.RepositoryFailure("Could not resolve plugin artifact")
+            with patch.object(ci, "tail_run", side_effect=[plugin_error, None]) as run, patch.object(ci.time, "sleep"):
+                ci.build_gradle(args, 10, log, offline=False)
+            self.assertEqual(run.call_args.args[0], args + ["--refresh-dependencies"])
             for offline, error in ((True, failure), (False, RuntimeError("test failed"))):
                 with patch.object(ci, "tail_run", side_effect=error) as run, self.assertRaises(RuntimeError):
                     ci.build_gradle(args, 10, log, offline=offline)

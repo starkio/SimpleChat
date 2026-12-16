@@ -112,7 +112,7 @@ def tail_run(cmd, timeout, log, env=None):
 def build_gradle(args, timeout, log, offline):
     try:
         tail_run(args, timeout, log)
-    except RepositoryFailure:
+    except RepositoryFailure as error:
         if offline or os.getenv("GITHUB_ACTIONS") != "true":
             raise
         env = os.environ.copy()
@@ -123,7 +123,8 @@ def build_gradle(args, timeout, log, offline):
         log.write(message + "\n")
         log.flush()
         time.sleep(10)
-        tail_run([*args, "--refresh-dependencies"], timeout, log, env=env)
+        retry_args = [*args, "--refresh-dependencies"] if "Could not resolve plugin artifact" in str(error) else args
+        tail_run(retry_args, timeout, log, env=env)
 
 
 def build(keys, timeout=1500, offline=False, project_cache_dir=None):

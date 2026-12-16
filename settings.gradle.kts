@@ -2,26 +2,34 @@ import groovy.json.JsonSlurper
 
 // Adapted from stonecutter-mod-template (see .upstream/).
 pluginManagement {
-    val stonecutterRepository = providers.environmentVariable("SIMPLECHAT_STONECUTTER_REPOSITORY").orNull
+    val ciPlugins = providers.environmentVariable("SIMPLECHAT_GRADLE_PLUGINS").orNull
     val googleMavenMirror = providers.environmentVariable("SIMPLECHAT_MAVEN_MIRROR").orNull == "google"
     val googleMavenUrl = "https://maven-central.storage-download.googleapis.com/maven2"
-    if (stonecutterRepository != null) {
+    if (ciPlugins != null) {
         resolutionStrategy.eachPlugin {
-            if (requested.id.id == "dev.kikugie.stonecutter") {
-                useModule("dev.kikugie:stonecutter:${requested.version}")
+            when (requested.id.id) {
+                "dev.kikugie.stonecutter" -> useModule("dev.kikugie:stonecutter:${requested.version}")
+                "dev.kikugie.loom-back-compat" -> useModule("dev.kikugie:loom-back-compat:${requested.version}")
             }
         }
     }
     repositories {
-        if (stonecutterRepository != null) {
+        if (ciPlugins != null) {
             exclusiveContent {
                 forRepository {
-                    maven(uri(stonecutterRepository)) {
+                    maven(uri(ciPlugins)) {
                         metadataSources { artifact() }
                     }
                 }
-                filter { includeModule("dev.kikugie", "stonecutter") }
+                filter {
+                    includeModule("dev.kikugie", "stonecutter")
+                    includeModule("dev.kikugie", "loom-back-compat")
+                }
             }
+        }
+        exclusiveContent {
+            forRepository { gradlePluginPortal() }
+            filter { includeGroup("gradle.plugin.org.jetbrains.gradle.plugin.idea-ext") }
         }
         mavenCentral {
             if (googleMavenMirror) url = uri(googleMavenUrl)
@@ -37,11 +45,11 @@ pluginManagement {
             }
         }
         maven("https://maven.kikugie.dev/releases") { content { includeGroupByRegex("dev[.]kikugie.*") } }
+        gradlePluginPortal()
         maven(if (googleMavenMirror) "https://repo.maven.apache.org/maven2" else googleMavenUrl) {
             name = "MavenCentralMirror"
             content { excludeGroupByRegex("net[.]neoforged[.]moddev.*") }
         }
-        gradlePluginPortal()
     }
 }
 

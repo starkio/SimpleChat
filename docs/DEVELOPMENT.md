@@ -18,7 +18,7 @@ In PowerShell, use `.\gradlew.bat` and quote arguments such as `'-Ptarget=1.20.1
 - [versions/matrix.json](../versions/matrix.json) defines the targets and integration profiles. `settings.gradle.kts` selects the loader build script. `build-logic/artifact.py` generates loader metadata and validates the packaged JAR.
 - For a new game or loader, pin its coordinates and JDK, check the loader entry point, mixin targets and remapping, and update the matrix. Run `python scripts/matrix.py refresh` and review the diff before building the changed targets. Preserve the active baseline and confirm that a vanilla client can connect to the packaged server mod.
 - Dependency update proposals come from `scripts/maintenance.py`. Review the pinned Gradle and plugin updates separately from game support. The Stonecutter template reference and license are in `.upstream/`.
-- When updating Stonecutter, update its pin and the JAR checksum in `gradle/stonecutter.sha256`. CI verifies this file before sharing the plugin with matrix jobs.
+- When updating Stonecutter or Loom Back Compat, update the version pin and JAR checksum in `gradle/ci-plugins.sha256`. CI verifies the JARs before sharing them with matrix jobs.
 
 ## Verifying a release JAR
 
