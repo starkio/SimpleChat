@@ -3,6 +3,8 @@ import groovy.json.JsonSlurper
 // Adapted from stonecutter-mod-template (see .upstream/).
 pluginManagement {
     val stonecutterRepository = providers.environmentVariable("SIMPLECHAT_STONECUTTER_REPOSITORY").orNull
+    val googleMavenMirror = providers.environmentVariable("SIMPLECHAT_MAVEN_MIRROR").orNull == "google"
+    val googleMavenUrl = "https://maven-central.storage-download.googleapis.com/maven2"
     if (stonecutterRepository != null) {
         resolutionStrategy.eachPlugin {
             if (requested.id.id == "dev.kikugie.stonecutter") {
@@ -21,7 +23,10 @@ pluginManagement {
                 filter { includeModule("dev.kikugie", "stonecutter") }
             }
         }
-        mavenCentral()
+        mavenCentral {
+            if (googleMavenMirror) url = uri(googleMavenUrl)
+            content { excludeGroupByRegex("net[.]neoforged[.]moddev.*") }
+        }
         maven("https://maven.fabricmc.net/") { content { includeGroupByRegex("net[.]fabricmc.*") } }
         maven("https://maven.neoforged.net/releases/") { content { includeGroupByRegex("net[.]neoforged.*") } }
         maven("https://maven.minecraftforge.net/") { content { includeGroupByRegex("net[.]minecraftforge.*") } }
@@ -32,8 +37,9 @@ pluginManagement {
             }
         }
         maven("https://maven.kikugie.dev/releases") { content { includeGroupByRegex("dev[.]kikugie.*") } }
-        maven("https://maven-central.storage-download.googleapis.com/maven2") {
+        maven(if (googleMavenMirror) "https://repo.maven.apache.org/maven2" else googleMavenUrl) {
             name = "MavenCentralMirror"
+            content { excludeGroupByRegex("net[.]neoforged[.]moddev.*") }
         }
         gradlePluginPortal()
     }
@@ -42,6 +48,17 @@ pluginManagement {
 plugins {
     id("dev.kikugie.stonecutter") version "0.10.1"
     id("dev.kikugie.loom-back-compat") version "0.4.1"
+}
+
+if (providers.environmentVariable("SIMPLECHAT_MAVEN_MIRROR").orNull == "google") {
+    val mirror = uri("https://maven-central.storage-download.googleapis.com/maven2")
+    gradle.beforeProject {
+        repositories.withType<MavenArtifactRepository>().configureEach {
+            if (url.toString().trimEnd('/') == "https://repo.maven.apache.org/maven2") {
+                url = mirror
+            }
+        }
+    }
 }
 
 rootProject.name = "simplechat"

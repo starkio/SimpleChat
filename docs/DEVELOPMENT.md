@@ -1,6 +1,6 @@
 # Development
 
-Install Git, Python 3.10+, and JDK 25. Run Gradle through the wrapper. Install the target toolchain shown in the [compatibility table](COMPATIBILITY.md), or JDK 17 for targets older than Java 17. Forge 1.20.4 needs JDK 17.0.7 or later within Java 17 to recompile Minecraft.
+Install Git, Python 3.10+, and JDK 25. Run Gradle through the wrapper. Install the target toolchain shown in the [compatibility table](COMPATIBILITY.md), or JDK 17 for targets older than Java 17. Forge 1.20.4 needs JDK 17.0.7 or later within Java 17 to recompile Minecraft, plus JDK 8 for Forge Renamer.
 
 ```sh
 python scripts/matrix.py check

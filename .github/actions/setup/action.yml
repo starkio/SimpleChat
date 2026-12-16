@@ -4,6 +4,9 @@ inputs:
   target-java:
     description: Required Minecraft runtime
     default: '25'
+  renamer-java8:
+    description: Install Java 8 for Forge Renamer when the game uses a newer JVM
+    default: 'false'
   candidate:
     description: Use matrix from this run's update proposal
     default: 'false'
@@ -17,6 +20,11 @@ runs:
       uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
       with:
         name: candidate-matrix
+    - if: inputs.renamer-java8 == 'true' && inputs.target-java != '8'
+      uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
+      with:
+        distribution: temurin
+        java-version: '8'
     - if: inputs.target-java != '25'
       uses: actions/setup-java@b6effb05e454b25005698d916606bdc6ffcbf961 # v5.7.0
       with:

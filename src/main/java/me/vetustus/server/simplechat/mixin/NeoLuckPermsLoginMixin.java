@@ -1,6 +1,6 @@
 package me.vetustus.server.simplechat.mixin;
 
-//? neoforge && luckperms && ((>=1.21.10 && <1.21.11) || (>=26.1 && <=26.1.2)) {
+//? neoforge && luckperms && ((>=1.21.10 && <=1.21.11) || (>=26.1 && <=26.1.2)) {
 /*import net.minecraft.network.Connection;
 import net.minecraft.server.MinecraftServer;
 import net.minecraft.server.network.CommonListenerCookie;

@@ -169,11 +169,10 @@ class Sandbox(unittest.TestCase):
         self.assertEqual(hooks("1.21.1", "forge"), {"ForgeLuckPermsMixin"})
         self.assertIn("NeoLuckPermsTaskMixin", hooks("1.21.2", "neoforge"))
         self.assertFalse(hooks("1.21.4", "neoforge"))
-        for mc in ("1.21.10", "26.1", "26.1.1", "26.1.2"):
+        for mc in ("1.21.10", "1.21.11", "26.1", "26.1.1", "26.1.2"):
             self.assertEqual(hooks(mc, "neoforge"), {"NeoLuckPermsLoginMixin"})
             self.assertFalse(hooks(mc, "neoforge", False))
             self.assertFalse(hooks(mc, "forge"))
-        self.assertFalse(hooks("1.21.11", "neoforge"))
         self.assertFalse(hooks("26.2", "neoforge"))
 
     def test_ftb_1202_mixins_follow_the_optional_profile(self):
@@ -474,6 +473,28 @@ class Sandbox(unittest.TestCase):
         with self.assertRaisesRegex(RuntimeError, "SHA-256 digest error") as error:
             ci.tail_run([sys.executable, "-c", script], 10, io.StringIO())
         self.assertIn("Test engine discovery failed", str(error.exception))
+
+    def test_gradle_rate_limit_is_retained_and_retried_on_another_endpoint(self):
+        script = ("print('* What went wrong:'); print('Could not resolve compileClasspath');"
+                  "print('Received status code 429 from server: Too Many Requests');"
+                  "raise SystemExit(1)")
+        with self.assertRaisesRegex(ci.RepositoryFailure, "429"):
+            ci.tail_run([sys.executable, "-c", script], 10, io.StringIO())
+
+        args = ["gradlew", "buildAndCollect", "-Ptarget=1.20.1-fabric"]
+        log = io.StringIO()
+        failure = ci.RepositoryFailure("HTTP 429")
+        with patch.dict(os.environ, {"GITHUB_ACTIONS": "true", "SIMPLECHAT_MAVEN_MIRROR": "google"}):
+            with patch.object(ci, "tail_run", side_effect=[failure, None]) as run, patch.object(ci.time, "sleep"):
+                ci.build_gradle(args, 10, log, offline=False)
+            self.assertEqual(run.call_count, 2)
+            retry = run.call_args
+            self.assertEqual(retry.args[0], args + ["--refresh-dependencies"])
+            self.assertEqual(retry.kwargs["env"]["SIMPLECHAT_MAVEN_MIRROR"], "central")
+            for offline, error in ((True, failure), (False, RuntimeError("test failed"))):
+                with patch.object(ci, "tail_run", side_effect=error) as run, self.assertRaises(RuntimeError):
+                    ci.build_gradle(args, 10, log, offline=offline)
+                self.assertEqual(run.call_count, 1)
 
     def test_early_gradle_failure_overrides_stale_success(self):
         self.report.write_text(json.dumps({**self.data, "startup": True, "functional": True}))

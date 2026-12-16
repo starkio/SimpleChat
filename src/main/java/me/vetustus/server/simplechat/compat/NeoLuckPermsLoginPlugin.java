@@ -1,6 +1,6 @@
 package me.vetustus.server.simplechat.compat;
 
-//? neoforge && luckperms && ((>=1.21.10 && <1.21.11) || (>=26.1 && <=26.1.2)) {
+//? neoforge && luckperms && ((>=1.21.10 && <=1.21.11) || (>=26.1 && <=26.1.2)) {
 /*import net.neoforged.fml.loading.FMLLoader;
 import org.objectweb.asm.tree.ClassNode;
 import org.spongepowered.asm.mixin.extensibility.IMixinConfigPlugin;
@@ -13,10 +13,12 @@ public final class NeoLuckPermsLoginPlugin implements IMixinConfigPlugin {
 *///?}
 //? neoforge && luckperms && >=1.21.10 && <1.21.11 {
     /*private static final Set<String> AFFECTED = Set.of("5.5.17");
+*///?} neoforge && luckperms && >=1.21.11 && <=1.21.11 {
+    /*private static final Set<String> AFFECTED = Set.of("5.5.21");
 *///?} neoforge && luckperms && >=26.1 && <=26.1.2 {
     /*private static final Set<String> AFFECTED = Set.of("5.5.41", "5.5.52");
 *///?}
-//? neoforge && luckperms && ((>=1.21.10 && <1.21.11) || (>=26.1 && <=26.1.2)) {
+//? neoforge && luckperms && ((>=1.21.10 && <=1.21.11) || (>=26.1 && <=26.1.2)) {
     /*@Override public boolean shouldApplyMixin(String target, String mixin) {
         if (!mixin.endsWith(".NeoLuckPermsLoginMixin")) return true;
         return FMLLoader.getCurrent().getLoadingModList().getMods().stream()

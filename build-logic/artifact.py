@@ -86,7 +86,7 @@ def descriptors(row):
     if loader == "neoforge" and (1, 21) <= version <= (1, 21, 3) and row.get("integrations", {}).get("luckperms"):
         config["mixins"].extend(["NeoLuckPermsTaskMixin", "NeoLuckPermsPlayerMixin", "NeoLuckPermsCapabilityMixin"])
         config["plugin"] = ROOT + ".compat.NeoLuckPermsPlugin"
-    if loader == "neoforge" and mc in ("1.21.10", "26.1", "26.1.1", "26.1.2") and row.get("integrations", {}).get("luckperms"):
+    if loader == "neoforge" and mc in ("1.21.10", "1.21.11", "26.1", "26.1.1", "26.1.2") and row.get("integrations", {}).get("luckperms"):
         config["mixins"].append("NeoLuckPermsLoginMixin")
         config["plugin"] = ROOT + ".compat.NeoLuckPermsLoginPlugin"
     if mc == "1.21.5" and row.get("integrations", {}).get("luckperms"):

@@ -29,6 +29,7 @@ env:
   PUB_CURSEFORGE_PROJECT_ID: ${{ vars.PUB_CURSEFORGE_PROJECT_ID }}
   SIMPLECHAT_RELEASE_TAG: ${{ inputs.release_tag }}
   SIMPLECHAT_MINECRAFT: ${{ inputs.minecraft }}
+  SIMPLECHAT_MAVEN_MIRROR: google
 
 jobs:
   plan:
@@ -124,6 +125,7 @@ jobs:
       - uses: ./.github/actions/setup
         with:
           target-java: ${{ matrix.jdk }}
+          renamer-java8: ${{ contains(format(' {0} ', matrix.targets), ' 1.20.4-forge ') }}
           candidate: ${{ inputs.candidate || false }}
       - uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7.0.0
         with:

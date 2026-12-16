@@ -10,8 +10,20 @@ import signal
 import subprocess
 import sys
 from threading import Thread
+import time
 
 import release
+
+
+REPOSITORY_FAILURE = re.compile(
+    r"Received status code (?:429|5\d\d) from server|Could not resolve plugin artifact|"
+    r"(?:SocketTimeoutException|ConnectException): |Connection reset|Remote host terminated the handshake",
+    re.IGNORECASE,
+)
+
+
+class RepositoryFailure(RuntimeError):
+    """Gradle could not retrieve a dependency or plugin."""
 
 
 def changed(old, new):
@@ -45,11 +57,12 @@ def tail_run(cmd, timeout, log, env=None):
     cause = []
     tool_errors = deque(maxlen=3)
     underlying = None
+    repository_error = None
     with subprocess.Popen(cmd, stdout=subprocess.PIPE, stderr=subprocess.STDOUT,
                           encoding="utf-8", errors="replace", env=env,
                           start_new_session=os.name != "nt") as p:
         def stream():
-            nonlocal underlying
+            nonlocal underlying, repository_error
             for line in p.stdout:
                 log.write(line)
                 log.flush()
@@ -64,6 +77,8 @@ def tail_run(cmd, timeout, log, env=None):
                     tool_errors.append(line.strip())
                 if line.startswith("Caused by: ") and not line.startswith("Caused by: org.gradle."):
                     underlying = line.strip()
+                if REPOSITORY_FAILURE.search(line) and not repository_error:
+                    repository_error = line.strip()
 
         reader = Thread(target=stream, daemon=True)
         reader.start()
@@ -87,7 +102,28 @@ def tail_run(cmd, timeout, log, env=None):
             detail = "\n".join(tool_errors) + "\n" + detail
         if underlying and underlying not in detail:
             detail = underlying[:450] + "\n" + detail
+        if repository_error:
+            if repository_error not in detail:
+                detail = repository_error[:450] + "\n" + detail
+            raise RepositoryFailure(f"{cmd[0]} returned {p.returncode}: {detail}")
         raise RuntimeError(f"{cmd[0]} returned {p.returncode}: {detail}")
+
+
+def build_gradle(args, timeout, log, offline):
+    try:
+        tail_run(args, timeout, log)
+    except RepositoryFailure:
+        if offline or os.getenv("GITHUB_ACTIONS") != "true":
+            raise
+        env = os.environ.copy()
+        mirror = "central" if env.get("SIMPLECHAT_MAVEN_MIRROR") == "google" else "google"
+        env["SIMPLECHAT_MAVEN_MIRROR"] = mirror
+        message = f"Dependency retrieval failed. Retrying once with the {mirror} Maven Central endpoint."
+        print(message, flush=True)
+        log.write(message + "\n")
+        log.flush()
+        time.sleep(10)
+        tail_run([*args, "--refresh-dependencies"], timeout, log, env=env)
 
 
 def build(keys, timeout=1500, offline=False, project_cache_dir=None):
@@ -111,7 +147,7 @@ def build(keys, timeout=1500, offline=False, project_cache_dir=None):
             if project_cache_dir:
                 args.extend(["--project-cache-dir", project_cache_dir])
             with path.with_suffix(".log").open("w", encoding="utf-8") as log:
-                tail_run(args, timeout, log)
+                build_gradle(args, timeout, log, offline)
             if os.getenv("MINECRAFT_EULA") == "true":
                 stage = "startup"
                 env = os.environ.copy()
