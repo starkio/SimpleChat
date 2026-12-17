@@ -34,4 +34,4 @@ The smoke test starts a temporary server on loopback. It verifies startup, reloa
 
 Use `./gradlew -Ptarget=1.20.1-fabric :1.20.1-fabric:runServer` for a development server. Its working directory is `versions/1.20.1-fabric/run/`.
 
-Reports live under `build/reports/`. Use `python scripts/matrix.py docs --reports build/reports/compatibility --record` to record verified results for the current JAR hashes. Follow the [release checklist](RELEASING.md) to publish.
+Reports live under `build/reports/`. Use `python scripts/matrix.py docs --reports build/reports/compatibility --record` to record verified results for the current JAR hashes.

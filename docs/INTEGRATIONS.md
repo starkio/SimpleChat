@@ -18,10 +18,6 @@ Install a matching version of [Text Placeholder API](https://modrinth.com/mod/pl
 
 With a supported version of Vanish installed, delivery respects sender visibility and Vanish's chat settings. A hidden observer does not count as a nearby recipient. Messages from hidden senders stay out of the bridge event. Minecraft 1.19 on Fabric and Quilt needs the separate backport built with `python scripts/vanish119.py` and Fabric API `0.58.0+1.19`. [Vanish](https://modrinth.com/mod/vanish)
 
-## Discord bridges
-
-Bridges can subscribe to `GlobalChatCallback` to receive eligible global messages after delivery. Fabric Message API also offers a global-chat hook on supported builds. [Discord bridge API](API.md#discord-bridges)
-
 ## How minimum versions are chosen
 
 The integration catalog pins files by SHA-1 and checks their Minecraft and loader metadata, dependencies, and API. If a target has no supported profile for a provider, its JAR omits that adapter. To list exact files and requirements for a target, run the following command.

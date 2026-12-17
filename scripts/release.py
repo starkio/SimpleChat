@@ -185,13 +185,7 @@ def changelog(mod_version, games=(), tag=None):
         return f"{heading}{highlights}\n"
     if tag is not None and tag != f"v{mod_version}":
         return f"{heading}Added support for Minecraft {games[0]}.\n"
-    # Tags need not be annotated. Use the previous reachable release, never the current tag.
-    ref = subprocess.run(["git", "describe", "--abbrev=0", "--tags", "--match", "v[0-9]*",
-                          "--match", "[0-9]*", "HEAD^"], capture_output=True, text=True)
-    revision = f"{ref.stdout.strip()}..HEAD" if not ref.returncode else "HEAD"
-    entries = subprocess.check_output(["git", "log", "--no-merges", "--format=- %s (%h)", revision],
-                                      encoding="utf-8").strip()
-    return f"{heading}{entries or 'Maintenance release.'}\n"
+    return heading
 
 
 def download_table(files, tag):
@@ -267,7 +261,7 @@ def metadata(data, listed, row, mod_version, tag, notes):
         sections.append("### Optional mods (minimum versions)\n\n" + "\n".join(optional))
         links.append(f"[Integration guide]({GITHUB_REPOSITORY}/blob/{tag}/docs/INTEGRATIONS.md)")
     sections.append(" · ".join(links))
-    description = "\n\n".join(sections) + "\n"
+    description = "\n\n".join(filter(None, sections)) + "\n"
     return {
         "modrinth": {
             "name": f"{mod_version} for Minecraft {row['minecraft']} ({LOADERS[row['loader']]})",
