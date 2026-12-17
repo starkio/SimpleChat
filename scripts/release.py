@@ -141,13 +141,23 @@ def require_integrations(data, row, results):
             raise ValueError(f"{row['id']}: missing successful {mod} chat checks")
 
 
+def matching_build_report(key, digest):
+    path = REPORTS / (key + ".json")
+    if not path.is_file():
+        return None
+    report = json.loads(path.read_bytes())
+    if (report.get("id") != key or report.get("build") is not True
+            or report.get("sha256", "").lower() != digest):
+        return None
+    return report
+
+
 def validate(row, mod_version):
     key = row["id"]
     path = jar_for(key, mod_version)
-    report = json.loads((REPORTS / (key + ".json")).read_bytes())
     digest = hashlib.sha256(path.read_bytes()).hexdigest()
-    if (report.get("id") != key or report.get("build") is not True
-            or report.get("sha256", "").lower() != digest):
+    report = matching_build_report(key, digest)
+    if report is None:
         raise ValueError(f"{key}: missing successful build or SHA-256 mismatch")
     for test in ("startup", "functional"):
         if test in report and report[test] is not True:
@@ -212,45 +222,55 @@ def refresh_modrinth_dependencies():
               if file["channel"] != "backport"}
     records = {}
     for provider in ("luckperms", "placeholder", "placeholder-neoforge", "vanish"):
-        for version in source(provider):
-            if version["status"] != "listed":
+        for version in sorted(source(provider), key=lambda item: item["date_published"], reverse=True):
+            if version["status"] != "listed" or version["version_type"] != "release":
                 continue
-            for file in version["files"]:
-                digest = file["hashes"]["sha1"]
+            files = version["files"]
+            primary = next((file for file in files if file["primary"]), files[0] if len(files) == 1 else None)
+            if primary and primary["filename"].endswith(".jar"):
+                digest = primary["hashes"]["sha1"]
                 if digest in wanted:
-                    records[digest] = {"project": version["project_id"], "version": version["id"],
-                                       "game_versions": sorted(version["game_versions"]),
-                                       "loaders": sorted(version["loaders"])}
-    MODRINTH_DEPENDENCIES.write_text(json.dumps(records, indent=2, sort_keys=True) + "\n", encoding="utf-8")
+                    records.setdefault(digest, {
+                        "project": version["project_id"], "version": version["id"],
+                        "game_versions": sorted(version["game_versions"]), "loaders": sorted(version["loaders"]),
+                    })
+    lines = [f"  {json.dumps(digest)}: {json.dumps(records[digest])}" for digest in sorted(records)]
+    MODRINTH_DEPENDENCIES.write_text("{\n" + ",\n".join(lines) + "\n}\n", encoding="utf-8")
     print(f"Recorded {len(records)} integration files from Modrinth")
 
 
-def optional_integrations(data, listed, row):
+def optional_integrations(data, listed, row, report=None):
     entries, dependencies = [], []
+    reports = REPORTS.parent / "integrations"
     for mod, label in INTEGRATIONS.items():
-        profiles = integration_catalog.select(integration_catalog.profiles(data, row, mod), "minimum")
+        profiles = integration_catalog.profiles(data, row, mod)
         if not profiles:
             continue
-        profile = profiles[0]
-        url = profile["url"]
         if mod == "placeholder" and row["loader"] == "neoforge":
             label = "Placeholder API NeoForge"
-        if profile["channel"] == "backport":
-            entries.append(f"- {label} `{profile['version']}` (1.19 backport)")
-            continue
-        native = listed.get(profile["sha1"])
-        if native and row["minecraft"] in native["game_versions"] and row["loader"] in native["loaders"]:
+        for profile in reversed(profiles) if report is not None else ():
+            native = listed.get(profile["sha1"])
+            if (profile["channel"] != "release" or native is None
+                    or row["minecraft"] not in native["game_versions"] or row["loader"] not in native["loaders"]
+                    or integration_catalog.read_result(row, report, reports, profile) is not True):
+                continue
             project, release_id = native["project"], native["version"]
             dependencies.append({"project_id": project, "version_id": release_id, "dependency_type": "optional"})
-            url = f"https://modrinth.com/project/{project}/version/{release_id}"
-        entries.append(f"- [{label} {profile['version']}]({url})")
+            entries.append(f"- [{label} {profile['version']}](https://modrinth.com/project/{project}/version/{release_id})")
+            break
+        else:
+            minimum = profiles[0]
+            if minimum["channel"] == "backport":
+                entries.append(f"- {label} `{minimum['version']}` (1.19 backport)")
+            else:
+                entries.append(f"- [{label} {minimum['version']}]({minimum['url']}) (minimum supported)")
     return entries, dependencies
 
 
-def metadata(data, listed, row, mod_version, tag, notes):
+def metadata(data, listed, row, mod_version, tag, notes, report=None):
     name = f"{release_name(mod_version)} • {row['minecraft']} {LOADERS[row['loader']]}"
     kind = "alpha" if "-alpha" in mod_version else "beta" if "-" in mod_version else "release"
-    optional, dependencies = optional_integrations(data, listed, row)
+    optional, dependencies = optional_integrations(data, listed, row, report)
     shared = notes.partition("\n\n")[2] if notes.startswith("# ") else notes
     sections = [shared.partition(GITHUB_ONLY)[0].strip()]
     if row.get("loaderLibrariesFrom"):
@@ -258,7 +278,7 @@ def metadata(data, listed, row, mod_version, tag, notes):
                         f"Only the loader libraries came from the {row['loaderLibrariesFrom']} profile.")
     links = [f"[Release notes]({GITHUB_REPOSITORY}/releases/tag/{tag})"]
     if optional:
-        sections.append("### Optional mods (minimum versions)\n\n" + "\n".join(optional))
+        sections.append("### Optional mods\n\n" + "\n".join(optional))
         links.append(f"[Integration guide]({GITHUB_REPOSITORY}/blob/{tag}/docs/INTEGRATIONS.md)")
     sections.append(" · ".join(links))
     description = "\n\n".join(filter(None, sections)) + "\n"
@@ -308,8 +328,12 @@ def preview_copy(tag):
         matrix = minecraft_targets(matrix, games)
     listed = modrinth_dependency_catalog()
     notes = changelog(mod_version, games, tag)
-    files = [{"id": key, "path": jar_for(key, mod_version).as_posix(),
-              "uploads": metadata(data, listed, row, mod_version, tag, notes)} for key, row in matrix.items()]
+    files = []
+    for key, row in matrix.items():
+        path = jar_for(key, mod_version)
+        report = matching_build_report(key, hashlib.sha256(path.read_bytes()).hexdigest()) if path.is_file() else None
+        files.append({"id": key, "path": path.as_posix(),
+                      "uploads": metadata(data, listed, row, mod_version, tag, notes, report)})
     render_copy(COPY_PREVIEW, files, notes, tag)
     print(f"Rendered English copy for {len(files)} targets in {COPY_PREVIEW}")
 
@@ -365,7 +389,7 @@ def prepare(keys=None, tag=None, *, minecraft=None):
             raise ValueError(f"Unknown target {key}")
         path = jar_for(key, mod_version)
         digest, checks = validate(matrix[key], mod_version)
-        payloads = metadata(catalog, listed, matrix[key], mod_version, release_tag, notes)
+        payloads = metadata(catalog, listed, matrix[key], mod_version, release_tag, notes, dict(checks, sha256=digest))
         if not project:
             del payloads["curseforge"]
         for platform, payload in payloads.items():

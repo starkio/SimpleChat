@@ -324,32 +324,58 @@ class Sandbox(unittest.TestCase):
         with self.assertRaisesRegex(ValueError, "distinct"):
             release.prepare(minecraft="1.20.1,1.20.1")
 
-    def test_modrinth_optional_dependencies_match_exact_profile_and_loader(self):
+    def test_modrinth_optional_dependencies_choose_latest_verified_stable(self):
+        catalog = release.integration_catalog
         row = self.matrix["targets"][0]
-        profile = dict(id="luckperms", version="5.4.88", channel="release", sha1="a" * 40,
-                       url="https://cdn.modrinth.com/data/Vebnzrzj/versions/7VG8Evoq/LuckPerms.jar",
-                       filename="LuckPerms.jar", client="vanilla", dependencies=[])
-        listed = {profile["sha1"]: dict(project="Vebnzrzj", version="7VG8Evoq",
-                                       game_versions=["1.20.1"], loaders=["fabric"])}
-        with patch.object(release.integration_catalog, "profiles",
-                          side_effect=lambda data, target, mod: [profile] if mod == "luckperms" else []):
-            fabric = release.metadata(self.matrix, listed, row, "2.0.0", "v2.0.0", "Release notes")["modrinth"]
-            quilt = release.metadata(self.matrix, listed, dict(row, loader="quilt"), "2.0.0", "v2.0.0",
-                                     "Release notes")["modrinth"]
-        backport = dict(profile, channel="backport")
+        row["integrations"] = {}
+        profiles = [
+            dict(id="luckperms", version=version, channel=channel, sha1=digit * 40,
+                 url=f"https://cdn.modrinth.com/data/Vebnzrzj/versions/{version}/LuckPerms.jar",
+                 filename="LuckPerms.jar", client="vanilla", dependencies=[])
+            for digit, version, channel in [
+                ("a", "5.4.88", "release"),
+                ("b", "5.4.99", "release"),
+                ("c", "5.4.100", "release"),
+                ("d", "5.4.101", "release"),
+                ("e", "5.4.102", "beta"),
+            ]
+        ]
+        catalog.apply(self.matrix, {"luckperms": {self.target: profiles}, "ftbteams": {}})
+        release.MATRIX.write_text(json.dumps(self.matrix))
+        report = self.fixture(row, startup=True, functional=True)
+        listed = {
+            f["sha1"]: dict(project="Vebnzrzj", version=f["version"], game_versions=["1.20.1"],
+                            loaders=["quilt" if f["version"] == "5.4.101" else "fabric"])
+            for f in profiles
+        }
+        release.MODRINTH_DEPENDENCIES.write_text(json.dumps(listed))
+        folder = release.REPORTS.parent / "integrations"
+        folder.mkdir()
+        for profile in profiles:
+            digest = "f" * 64 if profile["version"] == "5.4.100" else report["sha256"]
+            evidence = dict(catalog.identity(row, profile, digest), startup=True, commands=True,
+                            shutdown=True, functional=True)
+            (folder / (catalog.report_name(row, profile) + ".json")).write_text(json.dumps(evidence))
+        fabric = release.prepare([self.target], "v2.0.0")["files"][0]["uploads"]["modrinth"]
         self.assertEqual(fabric["dependencies"], [
-            {"project_id": "Vebnzrzj", "version_id": "7VG8Evoq", "dependency_type": "optional"}])
+            {"project_id": "Vebnzrzj", "version_id": "5.4.99", "dependency_type": "optional"}])
+        self.assertEqual(row["integrations"]["luckperms"], "5.4.88")
         self.assertEqual(fabric["name"], "2.0.0 for Minecraft 1.20.1 (Fabric)")
-        self.assertTrue(fabric["changelog"].startswith("Release notes\n\n"))
         self.assertEqual(fabric["changelog"].count("/docs/INTEGRATIONS.md"), 1)
-        self.assertIn("modrinth.com/project/Vebnzrzj/version/7VG8Evoq", fabric["changelog"])
-        self.assertEqual(quilt["dependencies"], [])
-        self.assertIn(profile["url"], quilt["changelog"])
+        self.assertIn("modrinth.com/project/Vebnzrzj/version/5.4.99", fabric["changelog"])
+        release.preview_copy("v2.0.0")
+        preview = release.COPY_PREVIEW / "modrinth" / f"{self.target}.md"
+        self.assertIn("modrinth.com/project/Vebnzrzj/version/5.4.99", preview.read_text(encoding="utf-8"))
+        self.path.unlink()
+        release.preview_copy("v2.0.0")
+        self.assertIn("(minimum supported)", preview.read_text(encoding="utf-8"))
+        self.assertNotIn("modrinth.com/project/Vebnzrzj/version/5.4.99", preview.read_text(encoding="utf-8"))
+        backport = dict(profiles[0], channel="backport")
         with patch.object(release.integration_catalog, "profiles",
                           side_effect=lambda data, target, mod: [backport] if mod == "vanish" else []):
             notes, dependencies = release.optional_integrations(self.matrix, listed, row)
         self.assertEqual(dependencies, [])
-        self.assertNotIn(profile["url"], notes[0])
+        self.assertNotIn(backport["url"], notes[0])
         self.assertIn("backport", notes[0])
 
     def test_draft_copy_can_be_previewed_but_blocks_publication(self):
